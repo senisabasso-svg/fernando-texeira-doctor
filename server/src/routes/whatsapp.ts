@@ -5,12 +5,20 @@ import { prisma } from '../prisma.js'
 
 export const whatsappRouter = Router()
 
+const MAX_IMAGE_BYTES = 4 * 1024 * 1024
+
 type WaTextMessage = {
   from: string
   id: string
   timestamp: string
   type: string
   text?: { body: string }
+  image?: {
+    id: string
+    mime_type?: string
+    caption?: string
+    sha256?: string
+  }
 }
 
 type WaChangeValue = {
@@ -45,6 +53,7 @@ whatsappRouter.get('/webhook', (req, res) => {
 /**
  * Recepción de mensajes — Cloud API de Meta.
  * ACK 200 inmediato; luego Gemini + respuesta.
+ * Soporta texto e imágenes.
  */
 whatsappRouter.post('/webhook', async (req, res) => {
   res.sendStatus(200)
@@ -62,57 +71,62 @@ whatsappRouter.post('/webhook', async (req, res) => {
         continue
       }
 
-      // Preferí el ID de Railway: el test de Meta manda phone_number_id falso
       const phoneNumberId = env.whatsappPhoneNumberId || value.metadata?.phone_number_id || ''
 
       for (const msg of messages) {
-        if (msg.type !== 'text' || !msg.text?.body?.trim()) {
-          console.log(`[whatsapp] skip non-text type=${msg.type}`)
+        const from = msg.from
+        const sessionId = `wa:${from}`
+
+        if (msg.type === 'text' && msg.text?.body?.trim()) {
+          await handleInbound({
+            from,
+            sessionId,
+            phoneNumberId,
+            userText: msg.text.body.trim(),
+            logQuestion: msg.text.body.trim(),
+          })
           continue
         }
 
-        const from = msg.from
-        const text = msg.text.body.trim()
-        const sessionId = `wa:${from}`
-        console.log(`[whatsapp] inbound from=${from} text=${text.slice(0, 80)}`)
+        if (msg.type === 'image' && msg.image?.id) {
+          const caption = msg.image.caption?.trim() || ''
+          console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
 
-        const history = await loadWhatsAppHistory(sessionId)
-
-        let reply: string
-        let isError = false
-        try {
-          reply = await generateClinicReply({
-            history,
-            userText: text,
-            channel: 'whatsapp',
-          })
-        } catch (err) {
-          isError = true
-          reply =
-            err instanceof Error
-              ? err.message
-              : 'El agente está en desarrollo — volvé a intentar en unos momentos.'
-          console.error('[whatsapp] gemini error', err)
+          try {
+            const image = await downloadWhatsAppImage(msg.image.id)
+            await handleInbound({
+              from,
+              sessionId,
+              phoneNumberId,
+              userText: caption || 'Te mando esta foto',
+              logQuestion: caption ? `[foto] ${caption}` : '[foto]',
+              image,
+            })
+          } catch (err) {
+            console.error('[whatsapp] image download failed', err)
+            const reply =
+              'No pude ver bien esa imagen. ¿Podés mandarla de nuevo un poco más clara o contarme qué te preocupa? También podés pedir turno para evaluación.'
+            await prisma.chatLog.create({
+              data: {
+                question: caption ? `[foto] ${caption}` : '[foto]',
+                answer: `[error] ${reply}`,
+                sessionId,
+              },
+            })
+            if (env.whatsappToken && phoneNumberId) {
+              await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
+            }
+          }
+          continue
         }
 
-        await prisma.chatLog.create({
-          data: {
-            question: text,
-            answer: isError ? `[error] ${reply}` : reply,
-            sessionId,
-          },
-        })
-
-        if (env.whatsappToken && phoneNumberId) {
+        console.log(`[whatsapp] skip unsupported type=${msg.type}`)
+        if (env.whatsappToken && phoneNumberId && from) {
           await sendWhatsAppText({
             phoneNumberId,
             to: from,
-            body: reply,
+            body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
           })
-        } else {
-          console.warn(
-            '[whatsapp] Mensaje recibido y logueado, pero faltan WHATSAPP_TOKEN / PHONE_NUMBER_ID para responder.',
-          )
         }
       }
     }
@@ -120,6 +134,93 @@ whatsappRouter.post('/webhook', async (req, res) => {
     console.error('[whatsapp] webhook error', err)
   }
 })
+
+async function handleInbound(input: {
+  from: string
+  sessionId: string
+  phoneNumberId: string
+  userText: string
+  logQuestion: string
+  image?: { mimeType: string; base64: string }
+}) {
+  console.log(`[whatsapp] inbound from=${input.from} text=${input.userText.slice(0, 80)}`)
+
+  const history = await loadWhatsAppHistory(input.sessionId)
+
+  let reply: string
+  let isError = false
+  try {
+    reply = await generateClinicReply({
+      history,
+      userText: input.userText,
+      channel: 'whatsapp',
+      image: input.image,
+    })
+  } catch (err) {
+    isError = true
+    reply =
+      err instanceof Error
+        ? err.message
+        : 'El agente está en desarrollo — volvé a intentar en unos momentos.'
+    console.error('[whatsapp] gemini error', err)
+  }
+
+  await prisma.chatLog.create({
+    data: {
+      question: input.logQuestion,
+      answer: isError ? `[error] ${reply}` : reply,
+      sessionId: input.sessionId,
+    },
+  })
+
+  if (env.whatsappToken && input.phoneNumberId) {
+    await sendWhatsAppText({
+      phoneNumberId: input.phoneNumberId,
+      to: input.from,
+      body: reply,
+    })
+  } else {
+    console.warn(
+      '[whatsapp] Mensaje recibido y logueado, pero faltan WHATSAPP_TOKEN / PHONE_NUMBER_ID para responder.',
+    )
+  }
+}
+
+async function downloadWhatsAppImage(mediaId: string): Promise<{ mimeType: string; base64: string }> {
+  if (!env.whatsappToken) throw new Error('Falta WHATSAPP_TOKEN para bajar la imagen')
+
+  const metaRes = await fetch(`${env.whatsappApiBase.replace(/\/$/, '')}/${mediaId}`, {
+    headers: { Authorization: `Bearer ${env.whatsappToken}` },
+  })
+  if (!metaRes.ok) {
+    throw new Error(`media meta ${metaRes.status}: ${await metaRes.text()}`)
+  }
+
+  const meta = (await metaRes.json()) as { url?: string; mime_type?: string; file_size?: number }
+  if (!meta.url) throw new Error('Meta no devolvió URL de media')
+
+  if (meta.file_size && meta.file_size > MAX_IMAGE_BYTES) {
+    throw new Error('Imagen demasiado grande')
+  }
+
+  const binRes = await fetch(meta.url, {
+    headers: { Authorization: `Bearer ${env.whatsappToken}` },
+  })
+  if (!binRes.ok) {
+    throw new Error(`media download ${binRes.status}`)
+  }
+
+  const buf = Buffer.from(await binRes.arrayBuffer())
+  if (buf.byteLength > MAX_IMAGE_BYTES) {
+    throw new Error('Imagen demasiado grande')
+  }
+
+  const mimeType = meta.mime_type || binRes.headers.get('content-type') || 'image/jpeg'
+  return {
+    mimeType: mimeType.split(';')[0]!.trim(),
+    base64: buf.toString('base64'),
+  }
+}
 
 /** Últimos turnos del mismo número (para que no “olvide” la conversación). */
 async function loadWhatsAppHistory(sessionId: string) {
@@ -157,7 +258,6 @@ function extractMessageValues(body: unknown): WaChangeValue[] {
 
   if (fromEntry.length) return fromEntry as WaChangeValue[]
 
-  // Test UI a veces manda { field: "messages", value: {...} }
   if (root.field === 'messages' && root.value) return [root.value]
 
   return []
