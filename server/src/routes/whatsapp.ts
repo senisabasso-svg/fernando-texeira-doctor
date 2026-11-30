@@ -76,11 +76,13 @@ whatsappRouter.post('/webhook', async (req, res) => {
         const sessionId = `wa:${from}`
         console.log(`[whatsapp] inbound from=${from} text=${text.slice(0, 80)}`)
 
+        const history = await loadWhatsAppHistory(sessionId)
+
         let reply: string
         let isError = false
         try {
           reply = await generateClinicReply({
-            history: [],
+            history,
             userText: text,
             channel: 'whatsapp',
           })
@@ -118,6 +120,26 @@ whatsappRouter.post('/webhook', async (req, res) => {
     console.error('[whatsapp] webhook error', err)
   }
 })
+
+/** Últimos turnos del mismo número (para que no “olvide” la conversación). */
+async function loadWhatsAppHistory(sessionId: string) {
+  const rows = await prisma.chatLog.findMany({
+    where: {
+      sessionId,
+      NOT: { answer: { startsWith: '[error]' } },
+    },
+    orderBy: { createdAt: 'desc' },
+    take: 8,
+    select: { question: true, answer: true },
+  })
+
+  const history: Array<{ role: 'user' | 'model'; text: string }> = []
+  for (const row of rows.reverse()) {
+    if (row.question.trim()) history.push({ role: 'user', text: row.question })
+    if (row.answer?.trim()) history.push({ role: 'model', text: row.answer })
+  }
+  return history
+}
 
 /** Soporta envelope Cloud API y el payload de “Probar” de Meta. */
 function extractMessageValues(body: unknown): WaChangeValue[] {

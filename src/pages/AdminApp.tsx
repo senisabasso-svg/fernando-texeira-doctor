@@ -360,6 +360,11 @@ export function AdminApp() {
                         {new Date(log.createdAt).toLocaleString('es-UY')}
                       </time>
                       <span className="admin-tag">{tag}</span>
+                      {log.sessionId && (
+                        <span className="admin-tag" title="Sesión">
+                          {log.sessionId.startsWith('wa:') ? 'WhatsApp' : 'Web'} · {log.sessionId}
+                        </span>
+                      )}
                     </div>
                     <h3>Pregunta</h3>
                     <p>{log.question}</p>
