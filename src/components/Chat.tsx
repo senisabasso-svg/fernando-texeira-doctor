@@ -1,8 +1,8 @@
 import { useEffect, useRef, useState, type FormEvent, type KeyboardEvent } from 'react'
 import { CLINIC_INFO } from '../data/clinicContext'
 import { SUGGESTED_PROMPTS } from '../data/recommendations'
-import { logChatQuestion } from '../lib/api'
-import { hasGeminiKey, sendChatMessage, type ChatMessage } from '../lib/gemini'
+import { hasApiUrl } from '../lib/api'
+import { checkChatReady, sendChatMessage, type ChatMessage } from '../lib/gemini'
 
 function uid() {
   return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
@@ -32,13 +32,27 @@ export function Chat({ onOpenAgenda }: Props) {
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [ready, setReady] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
-  const keyReady = hasGeminiKey()
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
   }, [messages, loading])
+
+  useEffect(() => {
+    let cancelled = false
+    checkChatReady()
+      .then((ok) => {
+        if (!cancelled) setReady(ok)
+      })
+      .catch(() => {
+        if (!cancelled) setReady(false)
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [])
 
   async function handleSend(text: string) {
     const trimmed = text.trim()
@@ -55,24 +69,15 @@ export function Chat({ onOpenAgenda }: Props) {
       const reply = await sendChatMessage(
         nextHistory.filter((m) => m.id !== 'welcome'),
         trimmed,
+        getSessionId(),
       )
       setMessages((prev) => [...prev, { id: uid(), role: 'model', text: reply }])
-      void logChatQuestion({
-        question: trimmed,
-        answer: reply,
-        sessionId: getSessionId(),
-      })
     } catch (err) {
       const msg =
         err instanceof Error && err.message.includes('agente está en desarrollo')
           ? err.message
           : 'El agente está en desarrollo — volvé a intentar en unos momentos.'
       setError(msg)
-      void logChatQuestion({
-        question: trimmed,
-        answer: `[error] ${msg}`,
-        sessionId: getSessionId(),
-      })
     } finally {
       setLoading(false)
       inputRef.current?.focus()
@@ -91,12 +96,18 @@ export function Chat({ onOpenAgenda }: Props) {
     }
   }
 
+  const canChat = ready && hasApiUrl()
+
   return (
     <section className="chat-panel" aria-label="Chat con el asistente">
-      {!keyReady && (
+      {!hasApiUrl() && (
         <div className="banner banner-warn" role="status">
-          Configurá <code>VITE_GEMINI_API_KEY</code> en un archivo <code>.env</code> para activar
-          las respuestas de IA.
+          Configurá <code>VITE_API_URL</code> apuntando al backend para activar el chat.
+        </div>
+      )}
+      {hasApiUrl() && !ready && (
+        <div className="banner banner-warn" role="status">
+          El backend no tiene <code>GEMINI_API_KEY</code> configurada o no está disponible.
         </div>
       )}
 
@@ -142,7 +153,7 @@ export function Chat({ onOpenAgenda }: Props) {
                   type="button"
                   className="chip"
                   onClick={() => void handleSend(prompt)}
-                  disabled={!keyReady || loading}
+                  disabled={!canChat || loading}
                 >
                   {prompt}
                 </button>
@@ -166,12 +177,12 @@ export function Chat({ onOpenAgenda }: Props) {
           onChange={(e) => setInput(e.target.value)}
           onKeyDown={onKeyDown}
           placeholder="Escribí tu consulta…"
-          disabled={loading || !keyReady}
+          disabled={loading || !canChat}
         />
         <button
           type="submit"
           className="send-btn"
-          disabled={loading || !keyReady || !input.trim()}
+          disabled={loading || !canChat || !input.trim()}
           aria-label="Enviar"
         >
           <svg viewBox="0 0 24 24" width="20" height="20" aria-hidden="true">

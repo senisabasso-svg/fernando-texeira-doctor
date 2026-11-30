@@ -6,7 +6,10 @@ import { env } from './env.js'
 import { authRouter } from './routes/auth.js'
 import { assetsRouter } from './routes/assets.js'
 import { chatLogsRouter } from './routes/chatLogs.js'
+import { chatRouter } from './routes/chat.js'
+import { whatsappRouter } from './routes/whatsapp.js'
 import { ensureSeed } from './seedRuntime.js'
+import { hasGeminiKey } from './lib/gemini.js'
 
 const app = express()
 
@@ -28,6 +31,8 @@ app.get('/health', (_req, res) => {
 app.use('/api/auth', authRouter)
 app.use('/api/assets', assetsRouter)
 app.use('/api/chat-logs', chatLogsRouter)
+app.use('/api/chat', chatRouter)
+app.use('/api/whatsapp', whatsappRouter)
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error(err)
@@ -38,6 +43,10 @@ async function main() {
   await ensureSeed()
   app.listen(env.port, () => {
     console.log(`API listening on :${env.port}`)
+    console.log(`Gemini: ${hasGeminiKey() ? 'ready' : 'MISSING GEMINI_API_KEY'}`)
+    console.log(
+      `WhatsApp webhook: ${env.publicBaseUrl || 'http://localhost:' + env.port}/api/whatsapp/webhook`,
+    )
   })
 }
 

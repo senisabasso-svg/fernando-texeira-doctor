@@ -1,25 +1,38 @@
 # Asistente — Dr. Fernando Texeira Núñez
 
-Chat con IA (Gemini) para el Consultorio Odontológico: consultas rápidas y pestaña de recomendaciones (ortodoncia, prótesis, post extracción, horarios).
+Chat con IA (Gemini vía backend) para el Consultorio Odontológico: consultas rápidas, recomendaciones y admin de assets / logs.
 
-## Arranque
+## Arranque (frontend)
 
 ```bash
 npm install
 cp .env.example .env
-# Editá .env y pegá tu VITE_GEMINI_API_KEY
+# Editá .env → VITE_API_URL=http://localhost:8080
 npm run dev
 ```
 
-## Scripts
+## Arranque (backend)
 
-- `npm run dev` — desarrollo
-- `npm run build` — build de producción
-- `npm run preview` — preview del build
+```bash
+cd server
+npm install
+cp .env.example .env
+# GEMINI_API_KEY + DATABASE_URL + JWT_SECRET
+npx prisma migrate deploy
+npm run dev
+```
 
-## Contexto de Gemini
+## Producción
 
-El prompt del sistema está en `src/data/clinicContext.ts`. Las cards de la pestaña **Recomendaciones** están en `src/data/recommendations.ts`.
+- **Front:** Cloudflare Pages — variable `VITE_API_URL` = URL Railway
+- **API + Postgres:** Railway — `GEMINI_API_KEY`, `DATABASE_URL`, `CORS_ORIGIN`, etc.
+- La API key de Gemini **solo** vive en el backend.
+
+## WhatsApp (trial FEBROS)
+
+Ver [docs/WHATSAPP_SETUP.md](docs/WHATSAPP_SETUP.md).
+
+Webhook: `GET/POST /api/whatsapp/webhook`
 
 ## Datos del consultorio
 
