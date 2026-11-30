@@ -124,6 +124,105 @@ export async function adminFetchChatLogs(token: string, filters: ChatLogFilters 
   }>(res)
 }
 
+export type KnowledgeChannel = 'ambos' | 'web' | 'whatsapp'
+
+export type KnowledgeChunkItem = {
+  id: string
+  slug: string
+  topic: string
+  keywords: string[]
+  context: string
+  active: boolean
+  channel: KnowledgeChannel
+  sortOrder: number
+  updatedAt?: string
+}
+
+export type KnowledgeMatch = {
+  id: string
+  slug: string
+  topic: string
+  score: number
+  channel: KnowledgeChannel
+  contextPreview: string
+}
+
+export async function adminFetchKnowledge(token: string) {
+  const res = await fetch(`${API_BASE}/api/knowledge`, {
+    headers: authHeaders(token),
+  })
+  return parseJson<{ chunks: KnowledgeChunkItem[] }>(res)
+}
+
+export async function adminCreateKnowledge(
+  token: string,
+  body: {
+    topic: string
+    keywords: string[]
+    context: string
+    active?: boolean
+    channel?: KnowledgeChannel
+    sortOrder?: number
+  },
+) {
+  const res = await fetch(`${API_BASE}/api/knowledge`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(token),
+    },
+    body: JSON.stringify(body),
+  })
+  return parseJson<{ chunk: KnowledgeChunkItem }>(res)
+}
+
+export async function adminUpdateKnowledge(
+  token: string,
+  id: string,
+  body: {
+    topic: string
+    keywords: string[]
+    context: string
+    active?: boolean
+    channel?: KnowledgeChannel
+    sortOrder?: number
+  },
+) {
+  const res = await fetch(`${API_BASE}/api/knowledge/${encodeURIComponent(id)}`, {
+    method: 'PUT',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(token),
+    },
+    body: JSON.stringify(body),
+  })
+  return parseJson<{ chunk: KnowledgeChunkItem }>(res)
+}
+
+export async function adminDeleteKnowledge(token: string, id: string) {
+  const res = await fetch(`${API_BASE}/api/knowledge/${encodeURIComponent(id)}`, {
+    method: 'DELETE',
+    headers: authHeaders(token),
+  })
+  return parseJson<{ ok: boolean }>(res)
+}
+
+export async function adminPreviewKnowledge(
+  token: string,
+  question: string,
+  channel: 'web' | 'whatsapp' = 'web',
+) {
+  const res = await fetch(`${API_BASE}/api/knowledge/preview`, {
+    method: 'POST',
+    headers: {
+      'Content-Type': 'application/json',
+      ...authHeaders(token),
+    },
+    body: JSON.stringify({ question, channel }),
+  })
+  return parseJson<{ matches: KnowledgeMatch[] }>(res)
+}
+
 export function hasApiUrl() {
   return Boolean(API_BASE)
 }

@@ -1477,8 +1477,154 @@ a {
   font-size: 0.9rem;
 }
 
+.admin-knowledge-layout {
+  display: grid;
+  grid-template-columns: minmax(200px, 260px) 1fr;
+  gap: 1rem;
+  align-items: start;
+}
+
+.admin-knowledge-list {
+  display: grid;
+  gap: 0.75rem;
+}
+
+.admin-knowledge-list ul {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.35rem;
+  max-height: 28rem;
+  overflow: auto;
+}
+
+.admin-knowledge-list li button {
+  width: 100%;
+  text-align: left;
+  border: 1px solid rgba(10, 37, 64, 0.08);
+  background: #fff;
+  border-radius: 0.75rem;
+  padding: 0.7rem 0.8rem;
+  cursor: pointer;
+  font: inherit;
+  display: grid;
+  gap: 0.2rem;
+}
+
+.admin-knowledge-list li button strong {
+  color: #0a2540;
+  font-size: 0.92rem;
+}
+
+.admin-knowledge-list li button span {
+  color: #5a6b7d;
+  font-size: 0.75rem;
+}
+
+.admin-knowledge-list li button.is-active {
+  border-color: #00a5b8;
+  background: rgba(0, 165, 184, 0.08);
+}
+
+.admin-knowledge-editor,
+.admin-knowledge-preview {
+  display: grid;
+  gap: 0.75rem;
+  padding: 1rem;
+  border-radius: 1rem;
+  background: #fff;
+  border: 1px solid rgba(10, 37, 64, 0.08);
+}
+
+.admin-knowledge-preview h3 {
+  margin: 0;
+  color: #0a2540;
+  font-size: 1.05rem;
+}
+
+.admin-knowledge-preview > p,
+.admin-muted {
+  margin: 0;
+  color: #5a6b7d;
+  font-size: 0.9rem;
+}
+
+.admin-textarea {
+  width: 100%;
+  resize: vertical;
+  min-height: 12rem;
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.65rem;
+  border: 1px solid rgba(10, 37, 64, 0.14);
+  font: inherit;
+  line-height: 1.45;
+}
+
+.admin-textarea:focus {
+  outline: 2px solid rgba(0, 165, 184, 0.35);
+  border-color: #00a5b8;
+}
+
+.admin-knowledge-row {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.75rem;
+  align-items: end;
+}
+
+.admin-check {
+  display: flex;
+  gap: 0.45rem;
+  align-items: center;
+  padding-bottom: 0.55rem;
+  color: #0a2540;
+  font-size: 0.9rem;
+}
+
+.admin-match-list {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+  display: grid;
+  gap: 0.55rem;
+}
+
+.admin-match-list li {
+  padding: 0.7rem 0.8rem;
+  border-radius: 0.7rem;
+  background: #f4f8fa;
+  border: 1px solid rgba(10, 37, 64, 0.06);
+  display: grid;
+  gap: 0.2rem;
+}
+
+.admin-match-list strong {
+  color: #0a2540;
+}
+
+.admin-match-list span {
+  font-size: 0.75rem;
+  color: #008494;
+}
+
+.admin-match-list p {
+  margin: 0.25rem 0 0;
+  font-size: 0.86rem;
+  color: #5a6b7d;
+  line-height: 1.4;
+}
+
+.admin-tabs {
+  flex-wrap: wrap;
+}
+
 @media (max-width: 700px) {
   .admin-asset {
+    grid-template-columns: 1fr;
+  }
+
+  .admin-knowledge-layout {
     grid-template-columns: 1fr;
   }
 

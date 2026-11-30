@@ -8,6 +8,7 @@ import { assetsRouter } from './routes/assets.js'
 import { chatLogsRouter } from './routes/chatLogs.js'
 import { chatRouter } from './routes/chat.js'
 import { whatsappRouter } from './routes/whatsapp.js'
+import { knowledgeRouter } from './routes/knowledge.js'
 import { ensureSeed } from './seedRuntime.js'
 import { hasGeminiKey } from './lib/gemini.js'
 
@@ -33,6 +34,7 @@ app.use('/api/assets', assetsRouter)
 app.use('/api/chat-logs', chatLogsRouter)
 app.use('/api/chat', chatRouter)
 app.use('/api/whatsapp', whatsappRouter)
+app.use('/api/knowledge', knowledgeRouter)
 
 app.use((err: unknown, _req: express.Request, res: express.Response, _next: express.NextFunction) => {
   console.error(err)

@@ -34,3 +34,21 @@ model ChatLog {
 
   @@index([createdAt])
 }
+
+/// Fichas de contexto editables desde /admin (inyectadas a Gemini por keywords).
+model KnowledgeChunk {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  topic     String
+  keywords  String[]
+  context   String
+  active    Boolean  @default(true)
+  /// ambos | web | whatsapp
+  channel   String   @default("ambos")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, channel])
+  @@index([sortOrder])
+}

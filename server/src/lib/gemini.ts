@@ -1,5 +1,5 @@
 import { buildUserPromptWithContext, systemPromptForChannel } from '../clinic/clinicContext.js'
-import { retrieveKnowledgeContext } from '../clinic/knowledgeChunks.js'
+import { retrieveKnowledgeContext } from '../clinic/knowledgeStore.js'
 import { env } from '../env.js'
 
 export type ChatMessage = {
@@ -135,7 +135,7 @@ export async function generateClinicReply(input: {
     }))
 
   const queryForKnowledge = input.userText.trim() || 'foto odontológica enviada por el paciente'
-  const retrieved = retrieveKnowledgeContext(queryForKnowledge)
+  const retrieved = await retrieveKnowledgeContext(queryForKnowledge, channel)
 
   const textPrompt = buildUserPromptWithContext(
     input.image

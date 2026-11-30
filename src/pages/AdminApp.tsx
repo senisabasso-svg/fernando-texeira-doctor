@@ -11,8 +11,9 @@ import {
   type SiteAsset,
 } from '../lib/api'
 import { getAdminToken, setAdminToken } from './AdminLogin'
+import { AdminKnowledgeTab } from './AdminKnowledgeTab'
 
-type Tab = 'images' | 'chats'
+type Tab = 'images' | 'chats' | 'knowledge'
 
 const TOPICS = [
   { id: 'todos', label: 'Todos' },
@@ -209,9 +210,20 @@ export function AdminApp() {
           >
             Historial del chat
           </button>
+          <button
+            type="button"
+            className={tab === 'knowledge' ? 'is-active' : ''}
+            onClick={() => setTab('knowledge')}
+          >
+            Contexto del agente
+          </button>
         </nav>
 
         {error && <p className="admin-error">{error}</p>}
+
+        {tab === 'knowledge' && (
+          <AdminKnowledgeTab token={token!} onError={setError} />
+        )}
 
         {tab === 'images' && (
           <section className="admin-section">
