@@ -15,8 +15,14 @@ type WaTextMessage = {
 
 type WaChangeValue = {
   messaging_product?: string
-  metadata?: { phone_number_id?: string }
+  metadata?: { phone_number_id?: string; display_phone_number?: string }
   messages?: WaTextMessage[]
+  statuses?: unknown[]
+}
+
+type WaChange = {
+  field?: string
+  value?: WaChangeValue
 }
 
 /**
@@ -37,35 +43,41 @@ whatsappRouter.get('/webhook', (req, res) => {
 })
 
 /**
- * Recepción de mensajes.
- * Compatible con el formato Cloud API de Meta.
- * Si faltan WHATSAPP_TOKEN / PHONE_NUMBER_ID, igual loguea y responde 200
- * (útil mientras configurás el trial del BSP).
+ * Recepción de mensajes — Cloud API de Meta.
+ * ACK 200 inmediato; luego Gemini + respuesta.
  */
 whatsappRouter.post('/webhook', async (req, res) => {
-  // Siempre ACK rápido para que Meta/BSP no reintente en loop
   res.sendStatus(200)
 
   try {
-    const body = req.body as {
-      object?: string
-      entry?: Array<{ changes?: Array<{ value?: WaChangeValue }> }>
-    }
+    const values = extractMessageValues(req.body)
+    console.log(
+      `[whatsapp] webhook POST values=${values.length} token=${Boolean(env.whatsappToken)} phoneId=${Boolean(env.whatsappPhoneNumberId)}`,
+    )
 
-    const changes = body.entry?.flatMap((e) => e.changes ?? []) ?? []
-    for (const change of changes) {
-      const value = change.value
-      const phoneNumberId = value?.metadata?.phone_number_id || env.whatsappPhoneNumberId
-      const messages = value?.messages ?? []
+    for (const value of values) {
+      const messages = value.messages ?? []
+      if (!messages.length) {
+        if (value.statuses?.length) console.log('[whatsapp] status update ignored')
+        continue
+      }
+
+      // Preferí el ID de Railway: el test de Meta manda phone_number_id falso
+      const phoneNumberId = env.whatsappPhoneNumberId || value.metadata?.phone_number_id || ''
 
       for (const msg of messages) {
-        if (msg.type !== 'text' || !msg.text?.body?.trim()) continue
+        if (msg.type !== 'text' || !msg.text?.body?.trim()) {
+          console.log(`[whatsapp] skip non-text type=${msg.type}`)
+          continue
+        }
 
         const from = msg.from
         const text = msg.text.body.trim()
         const sessionId = `wa:${from}`
+        console.log(`[whatsapp] inbound from=${from} text=${text.slice(0, 80)}`)
 
         let reply: string
+        let isError = false
         try {
           reply = await generateClinicReply({
             history: [],
@@ -73,18 +85,20 @@ whatsappRouter.post('/webhook', async (req, res) => {
             channel: 'whatsapp',
           })
         } catch (err) {
+          isError = true
           reply =
             err instanceof Error
               ? err.message
               : 'El agente está en desarrollo — volvé a intentar en unos momentos.'
-          await prisma.chatLog.create({
-            data: { question: text, answer: `[error] ${reply}`, sessionId },
-          })
-          continue
+          console.error('[whatsapp] gemini error', err)
         }
 
         await prisma.chatLog.create({
-          data: { question: text, answer: reply, sessionId },
+          data: {
+            question: text,
+            answer: isError ? `[error] ${reply}` : reply,
+            sessionId,
+          },
         })
 
         if (env.whatsappToken && phoneNumberId) {
@@ -104,6 +118,28 @@ whatsappRouter.post('/webhook', async (req, res) => {
     console.error('[whatsapp] webhook error', err)
   }
 })
+
+/** Soporta envelope Cloud API y el payload de “Probar” de Meta. */
+function extractMessageValues(body: unknown): WaChangeValue[] {
+  if (!body || typeof body !== 'object') return []
+
+  const root = body as {
+    object?: string
+    entry?: Array<{ changes?: WaChange[] }>
+    field?: string
+    value?: WaChangeValue
+  }
+
+  const fromEntry =
+    root.entry?.flatMap((e) => e.changes ?? []).map((c) => c.value).filter(Boolean) ?? []
+
+  if (fromEntry.length) return fromEntry as WaChangeValue[]
+
+  // Test UI a veces manda { field: "messages", value: {...} }
+  if (root.field === 'messages' && root.value) return [root.value]
+
+  return []
+}
 
 async function sendWhatsAppText(input: {
   phoneNumberId: string
@@ -131,5 +167,7 @@ async function sendWhatsAppText(input: {
   if (!response.ok) {
     const detail = await response.text()
     console.error('[whatsapp] send failed', response.status, detail)
+  } else {
+    console.log(`[whatsapp] send ok to=${input.to}`)
   }
 }
