@@ -1,0 +1,253 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+// ── USUARIOS ─────────────────────────────────────────────────────────────────
+
+enum Role {
+  ADMIN
+  DOCTOR
+  ASSISTANT
+  ACCOUNTANT
+  LAB
+}
+
+model User {
+  id           String    @id @default(cuid())
+  email        String    @unique
+  passwordHash String
+  name         String
+  role         Role
+  phone        String?
+  address      String?
+  specialty    String?
+  licenseId    String?
+  imageUrl     String?
+  isActive     Boolean   @default(true)
+  deletedAt    DateTime?
+
+  patients     Patient[]     @relation("AssignedDoctor")
+  appointments Appointment[] @relation("AppointmentDoctor")
+  payments     Payment[]     @relation("PaymentDoctor")
+
+  createdPatients     Patient[]     @relation("PatientCreatedBy")
+  updatedPatients     Patient[]     @relation("PatientUpdatedBy")
+  createdAppointments Appointment[] @relation("AppointmentCreatedBy")
+  updatedAppointments Appointment[] @relation("AppointmentUpdatedBy")
+  createdPayments     Payment[]     @relation("PaymentCreatedBy")
+  updatedPayments     Payment[]     @relation("PaymentUpdatedBy")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([role, isActive])
+}
+
+// ── PACIENTES ────────────────────────────────────────────────────────────────
+
+model Patient {
+  id             Int       @id @default(autoincrement())
+  firstName      String
+  lastName       String
+  documentId     String?   @unique
+  birthDate      DateTime? @db.Date
+  phone          String?
+  phoneLandline  String?
+  email          String?
+  address        String?
+  occupation     String?
+  consultReason  String?   @db.Text
+  referralSource String?
+  notes          String?   @db.Text
+  imageUrl       String?
+
+  doctorId String
+  doctor   User   @relation("AssignedDoctor", fields: [doctorId], references: [id])
+
+  appointments Appointment[]
+  payments     Payment[]
+
+  createdById String?
+  createdBy   User?   @relation("PatientCreatedBy", fields: [createdById], references: [id])
+  updatedById String?
+  updatedBy   User?   @relation("PatientUpdatedBy", fields: [updatedById], references: [id])
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([lastName, firstName])
+  @@index([documentId])
+  @@index([phone])
+  @@index([doctorId])
+}
+
+// ── TURNOS ───────────────────────────────────────────────────────────────────
+
+enum AppointmentStatus {
+  SCHEDULED
+  CONFIRMED
+  ATTENDED
+  NO_SHOW
+  CANCELLED
+}
+
+model AppointmentCategory {
+  id           Int           @id @default(autoincrement())
+  name         String        @unique
+  color        String
+  isActive     Boolean       @default(true)
+  appointments Appointment[]
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+}
+
+model Appointment {
+  id          Int               @id @default(autoincrement())
+  patientId   Int
+  patient     Patient           @relation(fields: [patientId], references: [id])
+  doctorId    String
+  doctor      User              @relation("AppointmentDoctor", fields: [doctorId], references: [id])
+  categoryId  Int?
+  category    AppointmentCategory? @relation(fields: [categoryId], references: [id])
+
+  title       String?
+  startsAt    DateTime
+  endsAt      DateTime
+  status      AppointmentStatus @default(SCHEDULED)
+  isImportant Boolean           @default(false)
+  notes       String?           @db.Text
+
+  createdById String?
+  createdBy   User?   @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
+  updatedById String?
+  updatedBy   User?   @relation("AppointmentUpdatedBy", fields: [updatedById], references: [id])
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([startsAt])
+  @@index([doctorId, startsAt])
+  @@index([patientId])
+}
+
+// ── FACTURACIÓN ──────────────────────────────────────────────────────────────
+
+enum DiscountType {
+  PERCENTAGE
+  AMOUNT
+}
+
+model Procedure {
+  id          Int           @id @default(autoincrement())
+  name        String
+  description String?
+  price       Decimal       @db.Decimal(12, 2)
+  isActive    Boolean       @default(true)
+  items       PaymentItem[]
+  createdAt   DateTime      @default(now())
+  updatedAt   DateTime      @updatedAt
+}
+
+model Payment {
+  id             Int           @id @default(autoincrement())
+  patientId      Int
+  patient        Patient       @relation(fields: [patientId], references: [id])
+  doctorId       String
+  doctor         User          @relation("PaymentDoctor", fields: [doctorId], references: [id])
+
+  issuedAt       DateTime      @default(now())
+  subtotal       Decimal       @db.Decimal(12, 2)
+  discountType   DiscountType?
+  discountValue  Decimal       @default(0) @db.Decimal(12, 2)
+  total          Decimal       @db.Decimal(12, 2)
+  amountReceived Decimal       @default(0) @db.Decimal(12, 2)
+  notes          String?       @db.Text
+
+  items PaymentItem[]
+
+  createdById String?
+  createdBy   User?   @relation("PaymentCreatedBy", fields: [createdById], references: [id])
+  updatedById String?
+  updatedBy   User?   @relation("PaymentUpdatedBy", fields: [updatedById], references: [id])
+
+  deletedAt DateTime?
+  createdAt DateTime  @default(now())
+  updatedAt DateTime  @updatedAt
+
+  @@index([patientId])
+  @@index([issuedAt])
+  @@index([doctorId, issuedAt])
+}
+
+model PaymentItem {
+  id          Int        @id @default(autoincrement())
+  paymentId   Int
+  payment     Payment    @relation(fields: [paymentId], references: [id], onDelete: Cascade)
+  procedureId Int?
+  procedure   Procedure? @relation(fields: [procedureId], references: [id])
+  description String
+  quantity    Int        @default(1)
+  unitPrice   Decimal    @db.Decimal(12, 2)
+  lineTotal   Decimal    @db.Decimal(12, 2)
+
+  @@index([paymentId])
+}
+
+model ExpenseCategory {
+  id       Int       @id @default(autoincrement())
+  name     String    @unique
+  isActive Boolean   @default(true)
+  expenses Expense[]
+}
+
+model Expense {
+  id          Int             @id @default(autoincrement())
+  categoryId  Int
+  category    ExpenseCategory @relation(fields: [categoryId], references: [id])
+  description String?
+  amount      Decimal         @db.Decimal(12, 2)
+  incurredAt  DateTime        @db.Date
+  deletedAt   DateTime?
+  createdAt   DateTime        @default(now())
+  updatedAt   DateTime        @updatedAt
+
+  @@index([incurredAt])
+}
+
+// ── CONFIGURACIÓN ────────────────────────────────────────────────────────────
+
+model Settings {
+  id                  Int          @id @default(1)
+  clinicName          String
+  headline            String?
+  address             String?
+  phone               String?
+  email               String?
+  currencySymbol      String       @default("$")
+  defaultDiscountType DiscountType @default(AMOUNT)
+  workDays            Int[]        @default([1, 2, 3, 4, 5])
+  workStartTime       String       @default("08:00")
+  workEndTime         String       @default("20:00")
+  defaultSlotMinutes  Int          @default(30)
+  updatedAt           DateTime     @updatedAt
+}
+
+model AuditLog {
+  id        BigInt   @id @default(autoincrement())
+  userId    String?
+  action    String
+  entity    String
+  entityId  String
+  changes   Json?
+  createdAt DateTime @default(now())
+
+  @@index([entity, entityId])
+  @@index([createdAt])
+}

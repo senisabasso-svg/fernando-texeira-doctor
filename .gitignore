@@ -15,7 +15,10 @@ dist-ssr
 .env.*
 !.env.example
 !server/.env.example
+!sistema/.env.example
 server/uploads/*
+sistema/.next/*
+sistema/node_modules
 !server/uploads/.gitkeep
 
 # Editor directories and files
