@@ -2,6 +2,7 @@
 builder = "NIXPACKS"
 
 [deploy]
-# Schema + seed idempotente (upserts) y luego Next.js
+# Schema + seed idempotente (upserts) y luego Next.js unificado
 startCommand = "npx prisma db push && npm run db:seed && npm run start"
+healthcheckPath = "/api/health"
 restartPolicyType = "ON_FAILURE"

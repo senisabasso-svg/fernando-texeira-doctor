@@ -1,0 +1,51 @@
+import bcrypt from 'bcryptjs'
+import { prisma } from '@/lib/prisma'
+import { siteEnv } from '@/lib/site-env'
+import { DEFAULT_ASSETS } from '@/lib/default-assets'
+import { DEFAULT_KNOWLEDGE } from '@/clinic/defaultKnowledge'
+import { invalidateKnowledgeCache } from '@/clinic/knowledgeStore'
+
+let seeded = false
+
+/** Idempotent bootstrap: SiteAdmin + assets + knowledge. */
+export async function ensureSiteSeed() {
+  if (seeded) return
+  const email = siteEnv.adminEmail.toLowerCase()
+  const existing = await prisma.siteAdmin.findUnique({ where: { email } })
+  if (!existing) {
+    const passwordHash = await bcrypt.hash(siteEnv.adminPassword, 10)
+    await prisma.siteAdmin.create({ data: { email, passwordHash } })
+    console.log(`[site-seed] SiteAdmin created: ${email}`)
+  }
+
+  for (const asset of DEFAULT_ASSETS) {
+    await prisma.siteAsset.upsert({
+      where: { key: asset.key },
+      create: asset,
+      update: { label: asset.label, sortOrder: asset.sortOrder },
+    })
+  }
+
+  let knowledgeCreated = 0
+  for (const item of DEFAULT_KNOWLEDGE) {
+    const found = await prisma.knowledgeChunk.findUnique({ where: { slug: item.slug } })
+    if (found) continue
+    await prisma.knowledgeChunk.create({
+      data: {
+        slug: item.slug,
+        topic: item.topic,
+        keywords: [...item.keywords],
+        context: item.context,
+        channel: item.channel,
+        sortOrder: item.sortOrder,
+        active: true,
+      },
+    })
+    knowledgeCreated += 1
+  }
+  if (knowledgeCreated > 0) {
+    console.log(`[site-seed] Knowledge chunks seeded: ${knowledgeCreated}`)
+    invalidateKnowledgeCache()
+  }
+  seeded = true
+}

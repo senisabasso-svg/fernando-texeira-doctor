@@ -251,3 +251,51 @@ model AuditLog {
   @@index([entity, entityId])
   @@index([createdAt])
 }
+
+// ── WEB PÚBLICA / CHAT / WHATSAPP (ex server/) ───────────────────────────────
+
+model SiteAdmin {
+  id           String   @id @default(cuid())
+  email        String   @unique
+  passwordHash String
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+}
+
+model SiteAsset {
+  id        String   @id @default(cuid())
+  key       String   @unique
+  label     String
+  url       String
+  sortOrder Int      @default(0)
+  updatedAt DateTime @updatedAt
+  createdAt DateTime @default(now())
+}
+
+model ChatLog {
+  id        String   @id @default(cuid())
+  question  String
+  answer    String?
+  sessionId String?
+  createdAt DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([sessionId])
+}
+
+model KnowledgeChunk {
+  id        String   @id @default(cuid())
+  slug      String   @unique
+  topic     String
+  keywords  String[]
+  context   String
+  active    Boolean  @default(true)
+  /// ambos | web | whatsapp
+  channel   String   @default("ambos")
+  sortOrder Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([active, channel])
+  @@index([sortOrder])
+}

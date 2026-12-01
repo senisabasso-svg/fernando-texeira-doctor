@@ -22,5 +22,8 @@ export default auth((req) => {
 })
 
 export const config = {
-  matcher: ['/((?!api/auth|_next/static|_next/image|favicon.ico).*)'],
+  // APIs públicas (chat/WA/assets) y NextAuth quedan fuera del guard de sesión del sistema.
+  matcher: [
+    '/((?!api/|_next/static|_next/image|favicon.ico|uploads|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$).*)',
+  ],
 }

@@ -1,5 +1,7 @@
 import { PrismaClient, Role } from '@prisma/client'
 import bcrypt from 'bcryptjs'
+import { DEFAULT_ASSETS } from '../src/lib/default-assets'
+import { DEFAULT_KNOWLEDGE } from '../src/clinic/defaultKnowledge'
 
 const prisma = new PrismaClient()
 
@@ -136,8 +138,45 @@ async function main() {
     },
   })
 
+  // Web pública / chat (ex server/)
+  const siteAdminEmail = (process.env.ADMIN_EMAIL ?? 'admin@consultorio.local').toLowerCase()
+  const siteAdminPassword = process.env.ADMIN_PASSWORD ?? adminPassword
+  await prisma.siteAdmin.upsert({
+    where: { email: siteAdminEmail },
+    update: {},
+    create: {
+      email: siteAdminEmail,
+      passwordHash: await bcrypt.hash(siteAdminPassword, 10),
+    },
+  })
+
+  for (const asset of DEFAULT_ASSETS) {
+    await prisma.siteAsset.upsert({
+      where: { key: asset.key },
+      create: asset,
+      update: { label: asset.label, sortOrder: asset.sortOrder },
+    })
+  }
+
+  for (const item of DEFAULT_KNOWLEDGE) {
+    const found = await prisma.knowledgeChunk.findUnique({ where: { slug: item.slug } })
+    if (found) continue
+    await prisma.knowledgeChunk.create({
+      data: {
+        slug: item.slug,
+        topic: item.topic,
+        keywords: [...item.keywords],
+        context: item.context,
+        channel: item.channel,
+        sortOrder: item.sortOrder,
+        active: true,
+      },
+    })
+  }
+
   console.log('Seed OK')
-  console.log(`  Admin:    admin@consultorio.local / ${adminPassword}`)
+  console.log(`  Admin sistema:    admin@consultorio.local / ${adminPassword}`)
+  console.log(`  Admin web /admin: ${siteAdminEmail} / ${siteAdminPassword}`)
   console.log('  Doctor:   doctor@consultorio.local / Doctor123!')
   console.log('  Asistente: asistente@consultorio.local / Asistente123!')
   console.log(`  IDs: admin=${admin.id} doctor=${doctor.id}`)

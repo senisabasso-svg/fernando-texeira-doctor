@@ -1,9 +1,15 @@
-# Sistema de gestión — Consultorio
+# Sistema unificado — Consultorio + Chat/WhatsApp
 
-App **Next.js 15** interna (agenda, pacientes, facturación).  
-Login distinto del `/admin` de la web pública del chat.
+App **Next.js 15** = **único backend y única base**:
 
-Puerto local: **3001** → http://localhost:3001/login
+- Panel interno: agenda, pacientes, facturación (`/login`)
+- APIs de la web pública: chat Gemini, WhatsApp, knowledge, assets
+- `/admin` de la landing sigue usando JWT (`/api/auth/login`)
+
+La carpeta `server/` quedó **deprecada**.
+
+Puerto local: **3001** → http://localhost:3001/login  
+Health: http://localhost:3001/api/health
 
 ## Fases
 
@@ -71,24 +77,35 @@ npm run dev
 
 ## Deploy (Railway)
 
-Servicio **nuevo** (no reutilizar el de `server/`):
+Un solo servicio (`sistema`) + un solo Postgres:
 
 | Setting | Valor |
 |--------|--------|
 | Root Directory | `sistema` |
 | Builder | Nixpacks |
 
-Variables:
+Variables mínimas:
 
 ```
-DATABASE_URL=<Postgres del sistema, DB aparte>
+DATABASE_URL=<Postgres único>
 AUTH_SECRET=<openssl rand -base64 32>
-AUTH_URL=https://<dominio-publico-del-sistema>
+AUTH_URL=https://sistema-….up.railway.app
+JWT_SECRET=<igual o distinto a AUTH_SECRET>
+CORS_ORIGIN=https://fernando-texeira-doctor.pages.dev,http://localhost:5173
+PUBLIC_BASE_URL=https://sistema-….up.railway.app
+GEMINI_API_KEY=…
+WHATSAPP_VERIFY_TOKEN=…
+WHATSAPP_TOKEN=…
+WHATSAPP_PHONE_NUMBER_ID=…
+ADMIN_EMAIL=admin@consultorio.local
+ADMIN_PASSWORD=Admin123!
 SEED_ADMIN_PASSWORD=Admin123!
 ```
 
-El `railway.toml` corre `prisma db push` + `db:seed` en cada start (seed idempotente).
+Webhook Meta → `https://sistema-….up.railway.app/api/whatsapp/webhook`  
+Cloudflare Pages → `VITE_API_URL=https://sistema-….up.railway.app`
 
 ## Estado
 
-Fases 1–7 implementadas según el mapa funcional.
+Fases 1–7 del consultorio + APIs del chat/WhatsApp unificadas en este servicio.  
+Pendiente de producto: tools del agente para agendar y chatbox admin de consultas clínicas.
