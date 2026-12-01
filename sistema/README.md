@@ -29,6 +29,14 @@ Puerto local: **3001** → http://localhost:3001/login
 - Saldo pendiente por agregación SQL
 - `PatientCombobox`, `WhatsAppButton`, `MoneyDisplay`, `StatusBadge`
 
+### Fase 4 (lista)
+- Calendario `/agenda` (mes / semana / día / lista) con filtros de sesión
+- Diálogo de turno (alta/edición), solapamiento + hueco libre, forzar con confirmación
+- Arrastre con diálogo de reprogramación
+- Agenda del día imprimible + cambio rápido Atendido / No asistió + WhatsApp
+- ABM categorías de turno (color único)
+- Inicio con KPIs agregados + calendario
+
 ## Arranque
 
 ```bash
@@ -51,4 +59,4 @@ npm run dev
 
 ## Próxima fase
 
-Agenda (calendario, diálogo de turnos, agenda del día, categorías).
+Cobros, procedimientos, deudores y comprobantes (Fase 5).
