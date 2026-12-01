@@ -22,6 +22,13 @@ Puerto local: **3001** → http://localhost:3001/login
 - `/configuracion` lectura (ADMIN)
 - Placeholders del resto de módulos
 
+### Fase 3 (lista)
+- Listado `/pacientes` con búsqueda debounce, filtros, paginación y orden en servidor
+- Alta `/pacientes/nuevo` y edición `/pacientes/[id]/editar`
+- Ficha con pestañas Datos / Turnos / Pagos
+- Saldo pendiente por agregación SQL
+- `PatientCombobox`, `WhatsAppButton`, `MoneyDisplay`, `StatusBadge`
+
 ## Arranque
 
 ```bash
@@ -44,4 +51,4 @@ npm run dev
 
 ## Próxima fase
 
-Layout (sidebar + header), guardas por rol, ABM de usuarios.
+Agenda (calendario, diálogo de turnos, agenda del día, categorías).

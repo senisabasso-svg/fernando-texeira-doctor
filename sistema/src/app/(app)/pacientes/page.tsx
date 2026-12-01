@@ -1,13 +1,358 @@
+import Link from 'next/link'
+import { Suspense } from 'react'
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
 import { requirePathAccess } from '@/lib/auth-guards'
-import { ModulePlaceholder } from '@/components/module-placeholder'
+import { PageHeader } from '@/components/page-header'
+import { EmptyState } from '@/components/empty-state'
+import { MoneyDisplay } from '@/components/money-display'
+import { PatientSearchBox } from '@/components/patient-search-box'
+import { formatDate } from '@/lib/dates'
+import {
+  PATIENT_PAGE_SIZE,
+  buildPatientSearchWhere,
+  getLastAppointmentDates,
+  getPatientBalances,
+  getPatientIdsWithDebt,
+  patientFullName,
+  type PatientSort,
+} from '@/lib/patients'
+import { getActiveDoctors } from '@/lib/patient-queries'
 
-export default async function PacientesPage() {
+type Search = {
+  q?: string
+  doctorId?: string
+  deuda?: string
+  page?: string
+  sort?: string
+  dir?: string
+}
+
+export default async function PacientesPage({
+  searchParams,
+}: {
+  searchParams: Promise<Search>
+}) {
   await requirePathAccess('/pacientes')
+  const params = await searchParams
+  const q = params.q?.trim() ?? ''
+  const doctorId = params.doctorId?.trim() || undefined
+  const withDebt = params.deuda === '1'
+  const page = Math.max(1, Number(params.page) || 1)
+  const sort = (params.sort as PatientSort) || 'nombre'
+  const dir = params.dir === 'desc' ? 'desc' : 'asc'
+
+  const doctors = await getActiveDoctors()
+  const searchWhere = buildPatientSearchWhere(q)
+  const debtIds = withDebt ? await getPatientIdsWithDebt() : null
+
+  const where: Prisma.PatientWhereInput = {
+    deletedAt: null,
+    ...(searchWhere ?? {}),
+    ...(doctorId ? { doctorId } : {}),
+    ...(withDebt
+      ? debtIds && debtIds.length > 0
+        ? { id: { in: debtIds } }
+        : { id: { in: [-1] } }
+      : {}),
+  }
+
+  const total = await prisma.patient.count({ where })
+  const totalPages = Math.max(1, Math.ceil(total / PATIENT_PAGE_SIZE))
+  const safePage = Math.min(page, totalPages)
+
+  // Saldo y último turno se resuelven aparte; el orden por esas columnas
+  // se aplica en memoria solo sobre la página actual cuando no son sort keys globales.
+  let patients = await prisma.patient.findMany({
+    where,
+    include: {
+      doctor: { select: { id: true, name: true } },
+    },
+    orderBy: orderByFor(sort, dir),
+    skip: (safePage - 1) * PATIENT_PAGE_SIZE,
+    take: PATIENT_PAGE_SIZE,
+  })
+
+  let balances = await getPatientBalances(patients.map((p) => p.id))
+  let lastAppointments = await getLastAppointmentDates(patients.map((p) => p.id))
+
+  if (sort === 'saldo' || sort === 'ultimoTurno') {
+    // Para ordenar por saldo / último turno con paginación correcta,
+    // cargamos ids ordenados vía agregación y luego la página.
+    const allIds = (
+      await prisma.patient.findMany({
+        where,
+        select: { id: true },
+      })
+    ).map((p) => p.id)
+
+    balances = await getPatientBalances(allIds)
+    lastAppointments = await getLastAppointmentDates(allIds)
+
+    const sortedIds = [...allIds].sort((a, b) => {
+      if (sort === 'saldo') {
+        const av = balances.get(a) ?? 0
+        const bv = balances.get(b) ?? 0
+        return dir === 'asc' ? av - bv : bv - av
+      }
+      const ad = lastAppointments.get(a)?.getTime() ?? 0
+      const bd = lastAppointments.get(b)?.getTime() ?? 0
+      return dir === 'asc' ? ad - bd : bd - ad
+    })
+
+    const pageIds = sortedIds.slice(
+      (safePage - 1) * PATIENT_PAGE_SIZE,
+      safePage * PATIENT_PAGE_SIZE,
+    )
+
+    const map = new Map(
+      (
+        await prisma.patient.findMany({
+          where: { id: { in: pageIds } },
+          include: { doctor: { select: { id: true, name: true } } },
+        })
+      ).map((p) => [p.id, p]),
+    )
+    patients = pageIds.map((id) => map.get(id)!).filter(Boolean)
+  }
+
+  function hrefFor(overrides: Partial<Search & { page: string }>) {
+    const next = new URLSearchParams()
+    const merged = {
+      q: q || undefined,
+      doctorId,
+      deuda: withDebt ? '1' : undefined,
+      page: String(safePage),
+      sort,
+      dir,
+      ...overrides,
+    }
+    Object.entries(merged).forEach(([k, v]) => {
+      if (v) next.set(k, v)
+    })
+    return `/pacientes?${next.toString()}`
+  }
+
+  function sortHref(column: PatientSort) {
+    const nextDir = sort === column && dir === 'asc' ? 'desc' : 'asc'
+    return hrefFor({ sort: column, dir: nextDir, page: '1' })
+  }
+
   return (
-    <ModulePlaceholder
-      title="Pacientes"
-      description="Listado con búsqueda, filtros, saldo y acceso a la ficha."
-      phaseHint="Se implementa en la Fase 3."
-    />
+    <div>
+      <PageHeader
+        title="Pacientes"
+        description="Buscá por nombre, cédula, teléfono o número de historia."
+        actions={
+          <Link
+            href="/pacientes/nuevo"
+            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+          >
+            Nuevo paciente
+          </Link>
+        }
+      />
+
+      <div className="mb-4 flex flex-col gap-3 lg:flex-row lg:items-center">
+        <Suspense fallback={<div className="h-10 max-w-xl flex-1 animate-pulse rounded-lg bg-slate-200" />}>
+          <PatientSearchBox initialQ={q} />
+        </Suspense>
+
+        <form method="get" action="/pacientes" className="flex flex-wrap items-center gap-2">
+          {q && <input type="hidden" name="q" value={q} />}
+          {sort !== 'nombre' && <input type="hidden" name="sort" value={sort} />}
+          {dir !== 'asc' && <input type="hidden" name="dir" value={dir} />}
+          <label htmlFor="doctorId" className="sr-only">
+            Doctor
+          </label>
+          <select
+            id="doctorId"
+            name="doctorId"
+            defaultValue={doctorId ?? ''}
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+          >
+            <option value="">Todos los doctores</option>
+            {doctors.map((d) => (
+              <option key={d.id} value={d.id}>
+                {d.name}
+              </option>
+            ))}
+          </select>
+          <label className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+            <input type="checkbox" name="deuda" value="1" defaultChecked={withDebt} />
+            Solo con deuda
+          </label>
+          <button
+            type="submit"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
+          >
+            Filtrar
+          </button>
+        </form>
+      </div>
+
+      <p className="mb-3 text-sm text-slate-600">
+        {total} paciente{total === 1 ? '' : 's'}
+        {withDebt ? ' con saldo pendiente' : ''}
+      </p>
+
+      {patients.length === 0 ? (
+        <EmptyState
+          title="No hay pacientes"
+          description={
+            q || doctorId || withDebt
+              ? 'No encontramos resultados con esos filtros. Probá ampliar la búsqueda.'
+              : 'Cargá el primer paciente para empezar a agendar turnos y cobrar.'
+          }
+          action={
+            <Link
+              href="/pacientes/nuevo"
+              className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white"
+            >
+              Nuevo paciente
+            </Link>
+          }
+        />
+      ) : (
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <SortTh href={sortHref('historia')} label="N° Historia" active={sort === 'historia'} dir={dir} />
+                  <SortTh href={sortHref('nombre')} label="Apellido y nombre" active={sort === 'nombre'} dir={dir} />
+                  <SortTh href={sortHref('cedula')} label="Cédula" active={sort === 'cedula'} dir={dir} />
+                  <th className="px-4 py-3 font-semibold">Teléfono</th>
+                  <SortTh href={sortHref('doctor')} label="Doctor" active={sort === 'doctor'} dir={dir} />
+                  <SortTh href={sortHref('saldo')} label="Saldo" active={sort === 'saldo'} dir={dir} />
+                  <SortTh href={sortHref('ultimoTurno')} label="Último turno" active={sort === 'ultimoTurno'} dir={dir} />
+                  <th className="px-4 py-3 font-semibold">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {patients.map((p) => {
+                  const balance = balances.get(p.id) ?? 0
+                  const last = lastAppointments.get(p.id)
+                  return (
+                    <tr key={p.id} className="border-t border-slate-100">
+                      <td className="px-4 py-3 font-medium text-slate-900">{p.id}</td>
+                      <td className="px-4 py-3">
+                        <Link
+                          href={`/pacientes/${p.id}`}
+                          className="font-medium text-teal-800 hover:underline"
+                        >
+                          {patientFullName(p)}
+                        </Link>
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{p.documentId ?? '—'}</td>
+                      <td className="px-4 py-3 text-slate-700">{p.phone ?? '—'}</td>
+                      <td className="px-4 py-3 text-slate-700">{p.doctor.name}</td>
+                      <td className="px-4 py-3">
+                        <MoneyDisplay value={balance} emphasize />
+                      </td>
+                      <td className="px-4 py-3 text-slate-700">{formatDate(last)}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex flex-wrap gap-2 text-xs font-medium">
+                          <Link href={`/pacientes/${p.id}`} className="text-teal-700 hover:underline">
+                            Ver
+                          </Link>
+                          <Link
+                            href={`/pacientes/${p.id}/editar`}
+                            className="text-slate-700 hover:underline"
+                          >
+                            Editar
+                          </Link>
+                          <Link
+                            href={`/agenda?nuevo=1&paciente=${p.id}`}
+                            className="text-slate-700 hover:underline"
+                          >
+                            Agendar
+                          </Link>
+                          <Link
+                            href={`/pagos/nuevo?paciente=${p.id}`}
+                            className="text-slate-700 hover:underline"
+                          >
+                            Cobrar
+                          </Link>
+                        </div>
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
+
+      {totalPages > 1 && (
+        <div className="mt-4 flex items-center justify-between text-sm">
+          <p className="text-slate-600">
+            Página {safePage} de {totalPages}
+          </p>
+          <div className="flex gap-2">
+            {safePage > 1 && (
+              <Link
+                href={hrefFor({ page: String(safePage - 1) })}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50"
+              >
+                Anterior
+              </Link>
+            )}
+            {safePage < totalPages && (
+              <Link
+                href={hrefFor({ page: String(safePage + 1) })}
+                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50"
+              >
+                Siguiente
+              </Link>
+            )}
+          </div>
+        </div>
+      )}
+    </div>
+  )
+}
+
+function orderByFor(
+  sort: PatientSort,
+  dir: 'asc' | 'desc',
+): Prisma.PatientOrderByWithRelationInput | Prisma.PatientOrderByWithRelationInput[] {
+  switch (sort) {
+    case 'historia':
+      return { id: dir }
+    case 'cedula':
+      return { documentId: dir }
+    case 'telefono':
+      return { phone: dir }
+    case 'doctor':
+      return { doctor: { name: dir } }
+    case 'saldo':
+    case 'ultimoTurno':
+      return [{ lastName: 'asc' }, { firstName: 'asc' }]
+    case 'nombre':
+    default:
+      return [{ lastName: dir }, { firstName: dir }]
+  }
+}
+
+function SortTh({
+  href,
+  label,
+  active,
+  dir,
+}: {
+  href: string
+  label: string
+  active: boolean
+  dir: 'asc' | 'desc'
+}) {
+  return (
+    <th className="px-4 py-3 font-semibold">
+      <Link href={href} className="inline-flex items-center gap-1 hover:text-slate-800">
+        {label}
+        {active && <span aria-hidden>{dir === 'asc' ? '↑' : '↓'}</span>}
+      </Link>
+    </th>
   )
 }

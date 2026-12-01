@@ -1,13 +1,19 @@
 import { requirePathAccess } from '@/lib/auth-guards'
-import { ModulePlaceholder } from '@/components/module-placeholder'
+import { PageHeader } from '@/components/page-header'
+import { PatientForm } from '@/components/patient-form'
+import { getActiveDoctors } from '@/lib/patient-queries'
 
 export default async function NuevoPacientePage() {
   await requirePathAccess('/pacientes/nuevo')
+  const doctors = await getActiveDoctors()
+
   return (
-    <ModulePlaceholder
-      title="Nuevo paciente"
-      description="Alta completa en página (no modal)."
-      phaseHint="Se implementa en la Fase 3."
-    />
+    <div>
+      <PageHeader
+        title="Nuevo paciente"
+        description="Completá identificación, contacto y datos de consulta."
+      />
+      <PatientForm mode="create" doctors={doctors} />
+    </div>
   )
 }
