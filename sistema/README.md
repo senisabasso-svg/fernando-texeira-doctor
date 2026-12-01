@@ -69,6 +69,26 @@ npm run dev
 | doctor@consultorio.local | Doctor123! | DOCTOR |
 | asistente@consultorio.local | Asistente123! | ASSISTANT |
 
+## Deploy (Railway)
+
+Servicio **nuevo** (no reutilizar el de `server/`):
+
+| Setting | Valor |
+|--------|--------|
+| Root Directory | `sistema` |
+| Builder | Nixpacks |
+
+Variables:
+
+```
+DATABASE_URL=<Postgres del sistema, DB aparte>
+AUTH_SECRET=<openssl rand -base64 32>
+AUTH_URL=https://<dominio-publico-del-sistema>
+SEED_ADMIN_PASSWORD=Admin123!
+```
+
+El `railway.toml` corre `prisma db push` + `db:seed` en cada start (seed idempotente).
+
 ## Estado
 
-Fases 1–7 implementadas según el mapa funcional. Pendiente operativo: DB local/Railway + seed para probar end-to-end.
+Fases 1–7 implementadas según el mapa funcional.

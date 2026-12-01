@@ -1,0 +1,7 @@
+[build]
+builder = "NIXPACKS"
+
+[deploy]
+# Schema + seed idempotente (upserts) y luego Next.js
+startCommand = "npx prisma db push && npm run db:seed && npm run start"
+restartPolicyType = "ON_FAILURE"
