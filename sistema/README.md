@@ -5,12 +5,22 @@ Login distinto del `/admin` de la web pública del chat.
 
 Puerto local: **3001** → http://localhost:3001/login
 
-## Fase 1 (lista)
+## Fases
 
+### Fase 1 (lista)
 - Schema Prisma completo
-- Seed (usuarios, categorías de turno, procedimientos, gastos, settings)
+- Seed (usuarios, categorías, procedimientos, gastos, settings)
 - Auth.js (credentials) + middleware
-- Página de sesión
+- Login sistema en `/login`
+
+### Fase 2 (lista)
+- AppShell: sidebar colapsable + header + buscador global + menú usuario
+- Navegación según mapa funcional y visibilidad por rol
+- Guards de ruta en servidor
+- ABM `/usuarios` (ADMIN): alta, edición, desactivar, set password
+- `/perfil` (cambio de contraseña con actual)
+- `/configuracion` lectura (ADMIN)
+- Placeholders del resto de módulos
 
 ## Arranque
 
