@@ -44,6 +44,11 @@ Puerto local: **3001** → http://localhost:3001/login
 - Comprobante imprimible / PDF
 - Deudores con WhatsApp y export CSV
 
+### Fases 6–7 (lista)
+- Gastos y categorías de gastos con filtros y totalizador
+- Informe financiero (KPIs, tablas, gráficos SVG, CSV/PDF)
+- Configuración editable (ADMIN): consultorio, moneda, días y horario
+
 ## Arranque
 
 ```bash
@@ -64,6 +69,6 @@ npm run dev
 | doctor@consultorio.local | Doctor123! | DOCTOR |
 | asistente@consultorio.local | Asistente123! | ASSISTANT |
 
-## Próxima fase
+## Estado
 
-Gastos, informe financiero y configuración editable (Fases 6–7).
+Fases 1–7 implementadas según el mapa funcional. Pendiente operativo: DB local/Railway + seed para probar end-to-end.

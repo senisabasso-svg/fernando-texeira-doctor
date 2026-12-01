@@ -3,7 +3,6 @@
 import { revalidatePath } from 'next/cache'
 import bcrypt from 'bcryptjs'
 import { z } from 'zod'
-import { Role } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { requireRole, requireSession } from '@/lib/auth-guards'
 
