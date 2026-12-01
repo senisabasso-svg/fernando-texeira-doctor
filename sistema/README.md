@@ -37,6 +37,13 @@ Puerto local: **3001** → http://localhost:3001/login
 - ABM categorías de turno (color único)
 - Inicio con KPIs agregados + calendario
 
+### Fase 5 (lista)
+- Procedimientos (lista de precios)
+- Pagos con filtros, totales agregados, pago adicional y anulación (ADMIN)
+- Nuevo cobro con líneas, descuento y recálculo servidor
+- Comprobante imprimible / PDF
+- Deudores con WhatsApp y export CSV
+
 ## Arranque
 
 ```bash
@@ -59,4 +66,4 @@ npm run dev
 
 ## Próxima fase
 
-Cobros, procedimientos, deudores y comprobantes (Fase 5).
+Gastos, informe financiero y configuración editable (Fases 6–7).
