@@ -22,8 +22,8 @@ export default auth((req) => {
 })
 
 export const config = {
-  // APIs públicas (chat/WA/assets) y NextAuth quedan fuera del guard de sesión del sistema.
+  // APIs públicas (chat/WA/assets), /health (Railway) y NextAuth quedan fuera del guard.
   matcher: [
-    '/((?!api/|_next/static|_next/image|favicon.ico|uploads|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$).*)',
+    '/((?!api/|health|_next/static|_next/image|favicon.ico|uploads|.*\\.png$|.*\\.jpg$|.*\\.jpeg$|.*\\.webp$|.*\\.svg$).*)',
   ],
 }

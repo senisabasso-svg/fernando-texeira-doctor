@@ -254,12 +254,15 @@ model AuditLog {
 
 // ── WEB PÚBLICA / CHAT / WHATSAPP (ex server/) ───────────────────────────────
 
+/// Misma tabla `Admin` del server Express: no se pierde el login /admin al unificar.
 model SiteAdmin {
   id           String   @id @default(cuid())
   email        String   @unique
   passwordHash String
   createdAt    DateTime @default(now())
   updatedAt    DateTime @updatedAt
+
+  @@map("Admin")
 }
 
 model SiteAsset {

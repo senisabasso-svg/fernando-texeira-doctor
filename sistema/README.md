@@ -89,10 +89,10 @@ Variables mínimas:
 ```
 DATABASE_URL=<Postgres único>
 AUTH_SECRET=<openssl rand -base64 32>
-AUTH_URL=https://sistema-….up.railway.app
+AUTH_URL=https://fernando-texeira-doctor-production-….up.railway.app
 JWT_SECRET=<igual o distinto a AUTH_SECRET>
 CORS_ORIGIN=https://fernando-texeira-doctor.pages.dev,http://localhost:5173
-PUBLIC_BASE_URL=https://sistema-….up.railway.app
+PUBLIC_BASE_URL=https://fernando-texeira-doctor-production-….up.railway.app
 GEMINI_API_KEY=…
 WHATSAPP_VERIFY_TOKEN=…
 WHATSAPP_TOKEN=…
@@ -102,8 +102,11 @@ ADMIN_PASSWORD=Admin123!
 SEED_ADMIN_PASSWORD=Admin123!
 ```
 
-Webhook Meta → `https://sistema-….up.railway.app/api/whatsapp/webhook`  
-Cloudflare Pages → `VITE_API_URL=https://sistema-….up.railway.app`
+**Importante:** el webhook de Meta **no se cambia**.  
+Usá el servicio Railway que ya tiene ese dominio, con Root Directory = `sistema` y el mismo Postgres del chat/WA.
+
+Webhook Meta → `https://<dominio-actual-fernando>/api/whatsapp/webhook`  
+Cloudflare Pages → `VITE_API_URL=https://<dominio-actual-fernando>`
 
 ## Estado
 
