@@ -65,7 +65,7 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'book_appointment',
     description:
-      'Agenda de verdad un turno en el sistema. Solo llamala cuando tengas fecha, hora, nombre y (si hace falta) teléfono. Nunca digas que está confirmado sin que esta tool responda ok:true.',
+      'Agenda un turno REAL. Primero proponé el horario al paciente y recién después de su OK llamá esta tool. Si ya tiene turnos futuros, responde needsDecision (no crea): preguntá si quiere cambiar o sumar. Para “cambiame/cambiar/pasame a…” usá mode=reschedule o replaceExisting=true (cancela los otros futuros). Para quedar con más de un turno usá mode=additional. Nunca digas confirmado sin ok:true.',
     parameters: {
       type: 'object',
       properties: {
@@ -80,6 +80,20 @@ const publicTools: FunctionDeclaration[] = [
         firstName: { type: 'string' },
         lastName: { type: 'string' },
         phone: { type: 'string' },
+        mode: {
+          type: 'string',
+          enum: ['new', 'reschedule', 'additional'],
+          description:
+            'new=alta; reschedule=cambiar (cancela previos); additional=sumar otro turno explícitamente',
+        },
+        replaceExisting: {
+          type: 'boolean',
+          description: 'true = cancela turnos futuros previos y agenda el nuevo (igual que mode=reschedule)',
+        },
+        allowAdditional: {
+          type: 'boolean',
+          description: 'true = permite un turno extra además de los que ya tiene',
+        },
       },
       required: ['date', 'startTime'],
     },
@@ -225,6 +239,9 @@ export async function executeAgentTool(
             lastName: str('lastName'),
             phone: str('phone'),
             contactPhone: ctx.contactPhone || undefined,
+            mode: str('mode') as 'new' | 'reschedule' | 'additional' | undefined,
+            replaceExisting: typeof args.replaceExisting === 'boolean' ? args.replaceExisting : undefined,
+            allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
           })
         case 'list_my_appointments':
           return await listAppointmentsForPhone(str('phone') || ctx.contactPhone || '')

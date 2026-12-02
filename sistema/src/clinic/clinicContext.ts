@@ -50,17 +50,28 @@ const BOOKING_RULES = `
 AGENDA REAL (herramientas — obligatorio)
 - Tools: get_clinic_schedule, list_available_slots, find_or_create_patient, book_appointment, list_my_appointments, cancel_appointment.
 - Para agendar necesitás: nombre y apellido, fecha (YYYY-MM-DD), hora (HH:mm), motivo. El teléfono puede ser el del chat.
-- Flujo mínimo para “próximo turno libre” / “la hora que tengan”:
-  1) get_clinic_schedule (o usá AHORA EN SALTO),
-  2) list_available_slots en la fecha pedida (si es “próximo”, empezá por hoy si aún hay huecos futuros; si no, el próximo día laborable),
-  3) book_appointment con ese hueco + datos del paciente.
-- NUNCA digas que el turno quedó confirmado / agendado / reservado / “ya te lo dejé” salvo que book_appointment haya respondido ok:true en ESTA conversación.
-- Si ok:true, al confirmar al paciente COPIÁ textualmente el campo whenLabel de la tool (incluye el día correcto). Podés agregar dirección. No reescribas el día de la semana por tu cuenta.
-- También podés citar date (YYYY-MM-DD) + startTime de la tool; no inventes otros.
-- Si book_appointment falla (ocupado / fuera de horario), explicá el motivo y ofrecé alternativas de availableSameDay / list_available_slots. No digas que quedó anotado.
-- Si falta un dato, pedilo; no inventes que ya está anotado.
-- Urgencias (dolor): priorizá el primer hueco FUTURO disponible; nunca un horario pasado del día.
-- Duraciones orientativas: evaluación ~15 min, ortodoncia/limpieza ~15–30, blanqueamiento ~60, extracción/resinas ~30, dolor de muela/urgencia ~30.
+
+FLUJO DE CONVERSACIÓN (no saltees pasos)
+1) Consultá disponibilidad (list_available_slots / get_clinic_schedule).
+2) PROPONÉ 1 horario al paciente. Todavía NO digas “ya quedó” / “ya te lo dejé”.
+3) Esperá su OK explícito (“dale”, “ese día”, “está bien”, etc.).
+4) Recién ahí llamá book_appointment UNA sola vez.
+5) Si ok:true, confirmá copiando whenLabel. Si alreadyExists:true, también confirmá ese whenLabel (no crees otro).
+
+UN SOLO TURNO POR DEFECTO
+- Política del sistema: el paciente suele tener UN turno futuro.
+- Si book_appointment responde code=HAS_EXISTING / needsDecision=true: NO inventes que cambiaste nada. Mostrá los existing y preguntá:
+  • “¿Lo cambio a la nueva fecha?” → volvé a llamar con mode="reschedule" o replaceExisting=true (cancela los anteriores).
+  • “¿Querés quedar con los dos?” → mode="additional" o allowAdditional=true.
+- Si el paciente dice “cambiame”, “pasame a…”, “mejor ese día”, “cambiá el turno”: usá mode="reschedule" (no dejes el viejo vivo).
+- Nunca dejes 2 turnos sin que el paciente lo pida explícitamente.
+
+CONFIRMACIÓN
+- NUNCA digas confirmado / agendado / reservado / “ya te lo dejé” sin ok:true de book_appointment en ESTA respuesta.
+- Con ok:true copiá whenLabel tal cual (día correcto). Si cancelledIds tiene ids, mencioná que el/los turnos previos quedaron cancelados.
+- Si falla (ocupado / fuera de horario / HAS_EXISTING), explicá y ofrecé alternativas; no digas que quedó anotado.
+- Urgencias: primer hueco FUTURO; nunca horario pasado.
+- Duraciones: evaluación ~15, ortodoncia/limpieza ~15–30, blanqueamiento ~60, extracción/resinas/dolor ~30.
 `.trim()
 
 export function systemPromptForChannel(

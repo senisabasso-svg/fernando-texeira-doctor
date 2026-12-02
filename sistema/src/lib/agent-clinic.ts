@@ -251,6 +251,66 @@ export async function listAvailableSlots(input: {
   }
 }
 
+function serializeUpcoming(a: {
+  id: number
+  startsAt: Date
+  endsAt: Date
+  status: AppointmentStatus
+  title: string | null
+}) {
+  return {
+    id: a.id,
+    date: formatClinic(a.startsAt, 'yyyy-MM-dd'),
+    startTime: formatClinic(a.startsAt, 'HH:mm'),
+    endTime: formatClinic(a.endsAt, 'HH:mm'),
+    status: a.status,
+    title: a.title,
+    whenLabel: `${formatClinicEs(a.startsAt, "EEEE d 'de' MMMM 'de' yyyy")} a las ${formatClinic(a.startsAt, 'HH:mm')} hs`,
+  }
+}
+
+async function listUpcomingForPatientIds(patientIds: number[]) {
+  if (!patientIds.length) return []
+  return prisma.appointment.findMany({
+    where: {
+      patientId: { in: patientIds },
+      deletedAt: null,
+      status: { not: AppointmentStatus.CANCELLED },
+      startsAt: { gte: new Date(Date.now() - 60_000) },
+    },
+    orderBy: { startsAt: 'asc' },
+    take: 20,
+  })
+}
+
+async function cancelAppointmentsByIds(ids: number[], actorId: string, reason: string) {
+  if (!ids.length) return []
+  const cancelled: number[] = []
+  for (const id of ids) {
+    await prisma.appointment.update({
+      where: { id },
+      data: { status: 'CANCELLED', updatedById: actorId },
+    })
+    await prisma.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'UPDATE',
+        entity: 'Appointment',
+        entityId: String(id),
+        changes: { source: 'agent', status: 'CANCELLED', reason },
+      },
+    })
+    cancelled.push(id)
+  }
+  return cancelled
+}
+
+/**
+ * Política agente: 1 turno futuro por paciente por defecto.
+ * - replaceExisting=true / mode=reschedule → cancela los otros futuros y agenda el nuevo
+ * - allowAdditional=true → permite un turno extra (el paciente pidió ambos)
+ * - sin flags + ya tiene futuros → NO crea; pide decisión
+ */
 export async function bookAppointment(input: {
   date: string
   startTime: string
@@ -264,6 +324,10 @@ export async function bookAppointment(input: {
   lastName?: string
   phone?: string
   contactPhone?: string
+  /** new = alta; reschedule = cambiar (cancela previos); additional = sumar otro */
+  mode?: 'new' | 'reschedule' | 'additional'
+  replaceExisting?: boolean
+  allowAdditional?: boolean
 }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.startTime)) {
     return { ok: false as const, error: 'Fecha u hora inválida. Usá YYYY-MM-DD y HH:mm.' }
@@ -289,6 +353,59 @@ export async function bookAppointment(input: {
   }
 
   const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
+  const related = await findPatientsByPhone(
+    input.phone || input.contactPhone || patient.phone || '',
+  )
+  const patientIds = Array.from(new Set([patientId, ...related.map((p) => p.id)]))
+
+  const mode = input.mode ?? 'new'
+  const replaceExisting = Boolean(input.replaceExisting) || mode === 'reschedule'
+  const allowAdditional = Boolean(input.allowAdditional) || mode === 'additional'
+
+  const upcoming = await listUpcomingForPatientIds(patientIds)
+  const exactSame = upcoming.find(
+    (a) =>
+      formatClinic(a.startsAt, 'yyyy-MM-dd') === input.date &&
+      formatClinic(a.startsAt, 'HH:mm') === input.startTime,
+  )
+  if (exactSame) {
+    return {
+      ok: true as const,
+      alreadyExists: true,
+      appointmentId: exactSame.id,
+      patientId,
+      patientName: patientFullName(patient),
+      date: input.date,
+      startTime: input.startTime,
+      endTime: formatClinic(exactSame.endsAt, 'HH:mm'),
+      status: exactSame.status,
+      whenLabel: serializeUpcoming(exactSame).whenLabel,
+      dateIso: input.date,
+      weekday: formatClinicEs(exactSame.startsAt, 'EEEE'),
+      address: (await getSettings()).address || 'Uruguay 1580, Salto',
+      cancelledIds: [] as number[],
+      instruction:
+        'Ese turno ya existía. Confirmá al paciente con whenLabel; no crees otro.',
+    }
+  }
+
+  if (upcoming.length && !replaceExisting && !allowAdditional) {
+    return {
+      ok: false as const,
+      code: 'HAS_EXISTING',
+      needsDecision: true,
+      error:
+        'Este paciente ya tiene turno(s) futuro(s). No se creó otro. Preguntá si quiere CAMBIAR el actual (replaceExisting/mode=reschedule) o sumar OTRO (allowAdditional/mode=additional).',
+      existing: upcoming.map(serializeUpcoming),
+      askPatient:
+        'Ya tenés turno(s) anotado(s). ¿Querés que te lo cambie a la nueva fecha (se cancela el anterior) o preferís quedar con ambos?',
+      howToProceed: {
+        reschedule: 'Volvé a llamar book_appointment con mode="reschedule" o replaceExisting=true',
+        additional: 'Volvé a llamar book_appointment con mode="additional" o allowAdditional=true',
+      },
+    }
+  }
+
   const doctor = await defaultDoctorId()
   const settings = await getSettings()
   const duration = Math.max(
@@ -344,10 +461,19 @@ export async function bookAppointment(input: {
   }
 
   const actorId = await systemActorId()
+  let cancelledIds: number[] = []
+  if (replaceExisting && upcoming.length) {
+    cancelledIds = await cancelAppointmentsByIds(
+      upcoming.map((a) => a.id),
+      actorId,
+      'Reemplazado por reagendado del agente',
+    )
+  }
+
   const noteParts = [
     input.reason?.trim(),
     input.notes?.trim(),
-    'Agendado por agente IA',
+    replaceExisting ? 'Reagendado por agente IA' : 'Agendado por agente IA',
   ].filter(Boolean)
 
   const created = await prisma.appointment.create({
@@ -376,12 +502,15 @@ export async function bookAppointment(input: {
         startsAt,
         endsAt,
         reason: input.reason ?? null,
+        replaceExisting,
+        cancelledIds,
       },
     },
   })
 
   return {
     ok: true as const,
+    alreadyExists: false,
     appointmentId: created.id,
     patientId,
     patientName: patientFullName(patient),
@@ -393,8 +522,10 @@ export async function bookAppointment(input: {
     dateIso: input.date,
     weekday: formatClinicEs(startsAt, 'EEEE'),
     address: settings.address || 'Uruguay 1580, Salto',
-    instruction:
-      'Al confirmar al paciente, copiá whenLabel tal cual. No cambies el nombre del día.',
+    cancelledIds,
+    instruction: replaceExisting
+      ? 'Turno cambiado. Decile al paciente el whenLabel nuevo y que el/los anteriores quedaron cancelados.'
+      : 'Al confirmar al paciente, copiá whenLabel tal cual. No cambies el nombre del día.',
   }
 }
 
