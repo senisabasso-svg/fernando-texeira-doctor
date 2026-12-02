@@ -1,11 +1,20 @@
 import { requireRole } from '@/lib/auth-guards'
 import { PageHeader } from '@/components/page-header'
 import { SettingsForm } from '@/components/settings-form'
+import { PatientBulkImport } from '@/components/patient-bulk-import'
 import { getSettings } from '@/lib/settings'
+import { prisma } from '@/lib/prisma'
 
 export default async function ConfiguracionPage() {
   await requireRole('ADMIN')
-  const settings = await getSettings()
+  const [settings, doctors] = await Promise.all([
+    getSettings(),
+    prisma.user.findMany({
+      where: { role: 'DOCTOR', isActive: true, deletedAt: null },
+      select: { id: true, name: true, email: true },
+      orderBy: { name: 'asc' },
+    }),
+  ])
 
   return (
     <div>
@@ -28,6 +37,7 @@ export default async function ConfiguracionPage() {
           defaultSlotMinutes: settings.defaultSlotMinutes,
         }}
       />
+      <PatientBulkImport doctors={doctors} />
     </div>
   )
 }
