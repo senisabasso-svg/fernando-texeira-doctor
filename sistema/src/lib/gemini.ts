@@ -1,6 +1,11 @@
 import { buildUserPromptWithContext, systemPromptForChannel } from '@/clinic/clinicContext'
 import { retrieveKnowledgeContext } from '@/clinic/knowledgeStore'
 import { siteEnv } from '@/lib/site-env'
+import {
+  type AgentToolMode,
+  executeAgentTool,
+  getToolDeclarations,
+} from '@/lib/agent-tools'
 
 export type ChatMessage = {
   role: 'user' | 'model'
@@ -28,9 +33,10 @@ const VISION_MODELS = [
   'gemini-3.5-flash-lite',
 ] as const
 
-const REQUEST_TIMEOUT_MS = 18_000
-const VISION_TIMEOUT_MS = 28_000
+const REQUEST_TIMEOUT_MS = 28_000
+const VISION_TIMEOUT_MS = 35_000
 const RETRIES_PER_MODEL = 2
+const MAX_TOOL_ROUNDS = 6
 
 export const DEV_ERROR =
   'El agente está en desarrollo — volvé a intentar en unos momentos.'
@@ -38,11 +44,17 @@ export const DEV_ERROR =
 type GeminiPart =
   | { text: string }
   | { inline_data: { mime_type: string; data: string } }
+  | { functionCall: { name: string; args?: Record<string, unknown> } }
+  | { functionResponse: { name: string; response: Record<string, unknown> } }
 
 type GeminiContent = { role?: string; parts: GeminiPart[] }
+
 type GeminiResponse = {
   error?: { message?: string }
-  candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>
+  candidates?: Array<{
+    content?: { parts?: Array<Record<string, unknown>> }
+    finishReason?: string
+  }>
 }
 
 function getApiKey(): string {
@@ -62,18 +74,55 @@ function sleep(ms: number) {
   return new Promise((resolve) => setTimeout(resolve, ms))
 }
 
-async function callModel(
-  model: string,
-  contents: GeminiContent[],
-  channel: 'web' | 'whatsapp',
-  timeoutMs: number,
-): Promise<{ ok: true; text: string } | { ok: false; status: number; message: string }> {
+function extractParts(data: GeminiResponse): Array<Record<string, unknown>> {
+  return data.candidates?.[0]?.content?.parts ?? []
+}
+
+function textFromParts(parts: Array<Record<string, unknown>>): string {
+  return parts
+    .map((p) => (typeof p.text === 'string' ? p.text : ''))
+    .join('')
+    .trim()
+}
+
+function functionCallsFromParts(parts: Array<Record<string, unknown>>) {
+  const calls: Array<{ name: string; args: Record<string, unknown> }> = []
+  for (const p of parts) {
+    const fc = p.functionCall as { name?: string; args?: Record<string, unknown> } | undefined
+    if (fc?.name) {
+      calls.push({ name: fc.name, args: fc.args ?? {} })
+    }
+  }
+  return calls
+}
+
+async function callModel(input: {
+  model: string
+  contents: GeminiContent[]
+  channel: 'web' | 'whatsapp' | 'admin'
+  timeoutMs: number
+  tools?: ReturnType<typeof getToolDeclarations>
+}): Promise<
+  | { ok: true; text: string; functionCalls: Array<{ name: string; args: Record<string, unknown> }>; rawParts: Array<Record<string, unknown>> }
+  | { ok: false; status: number; message: string }
+> {
   const controller = new AbortController()
-  const timer = setTimeout(() => controller.abort(), timeoutMs)
+  const timer = setTimeout(() => controller.abort(), input.timeoutMs)
 
   try {
+    const body: Record<string, unknown> = {
+      system_instruction: {
+        parts: [{ text: systemPromptForChannel(input.channel) }],
+      },
+      contents: input.contents,
+    }
+    if (input.tools?.length) {
+      body.tools = [{ function_declarations: input.tools }]
+      body.tool_config = { function_calling_config: { mode: 'AUTO' } }
+    }
+
     const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      `https://generativelanguage.googleapis.com/v1beta/models/${input.model}:generateContent`,
       {
         method: 'POST',
         headers: {
@@ -81,12 +130,7 @@ async function callModel(
           'X-goog-api-key': getApiKey(),
         },
         signal: controller.signal,
-        body: JSON.stringify({
-          system_instruction: {
-            parts: [{ text: systemPromptForChannel(channel) }],
-          },
-          contents,
-        }),
+        body: JSON.stringify(body),
       },
     )
 
@@ -97,16 +141,15 @@ async function callModel(
       return { ok: false, status: response.status, message }
     }
 
-    const text = data.candidates?.[0]?.content?.parts
-      ?.map((p) => p.text ?? '')
-      .join('')
-      .trim()
+    const rawParts = extractParts(data)
+    const functionCalls = functionCallsFromParts(rawParts)
+    const text = textFromParts(rawParts)
 
-    if (!text) {
+    if (!text && !functionCalls.length) {
       return { ok: false, status: 500, message: 'Gemini no devolvió una respuesta.' }
     }
 
-    return { ok: true, text }
+    return { ok: true, text, functionCalls, rawParts }
   } catch (err) {
     const aborted = err instanceof Error && err.name === 'AbortError'
     return {
@@ -122,10 +165,15 @@ async function callModel(
 export async function generateClinicReply(input: {
   history: ChatMessage[]
   userText: string
-  channel?: 'web' | 'whatsapp'
+  channel?: 'web' | 'whatsapp' | 'admin'
   image?: ImageInput
+  contactPhone?: string | null
+  toolMode?: AgentToolMode
 }): Promise<string> {
   const channel = input.channel ?? 'web'
+  const toolMode: AgentToolMode = input.toolMode ?? (channel === 'admin' ? 'admin' : 'public')
+  const tools = getToolDeclarations(toolMode)
+
   const contents: GeminiContent[] = input.history
     .filter((m) => m.text.trim())
     .map((m) => ({
@@ -134,18 +182,31 @@ export async function generateClinicReply(input: {
     }))
 
   const queryForKnowledge = input.userText.trim() || 'foto odontológica enviada por el paciente'
-  const retrieved = await retrieveKnowledgeContext(queryForKnowledge, channel)
+  const retrieved =
+    channel === 'admin'
+      ? 'Modo asistente interno del consultorio. Usá las herramientas para consultar datos reales.'
+      : await retrieveKnowledgeContext(queryForKnowledge, channel === 'whatsapp' ? 'whatsapp' : 'web')
 
-  const textPrompt = buildUserPromptWithContext(
-    input.image
-      ? [
-          input.userText.trim() || '(El paciente envió una foto sin texto)',
-          '',
-          'Hay una imagen adjunta. Observala y respondé según las reglas de fotos del consultorio.',
-        ].join('\n')
-      : input.userText,
-    retrieved,
-  )
+  const metaLines = [
+    input.contactPhone ? `Teléfono del contacto (WhatsApp): ${input.contactPhone}` : null,
+    channel === 'admin' ? 'Sos el asistente interno del staff. Respondé con datos reales vía tools.' : null,
+  ].filter(Boolean)
+
+  const textPrompt = [
+    metaLines.length ? metaLines.join('\n') + '\n' : '',
+    buildUserPromptWithContext(
+      input.image
+        ? [
+            input.userText.trim() || '(El paciente envió una foto sin texto)',
+            '',
+            'Hay una imagen adjunta. Observala y respondé según las reglas de fotos del consultorio.',
+          ].join('\n')
+        : input.userText,
+      retrieved,
+    ),
+  ]
+    .filter(Boolean)
+    .join('\n')
 
   const userParts: GeminiPart[] = []
   if (input.image) {
@@ -167,14 +228,73 @@ export async function generateClinicReply(input: {
   const timeoutMs = input.image ? VISION_TIMEOUT_MS : REQUEST_TIMEOUT_MS
 
   for (const model of models) {
-    for (let attempt = 0; attempt < RETRIES_PER_MODEL; attempt++) {
-      const result = await callModel(model, contents, channel, timeoutMs)
-      if (result.ok) return result.text
+    const attemptContents = contents.map((c) => ({ ...c, parts: [...c.parts] }))
 
-      if (isBusy(result.status, result.message) || result.status === 404 || result.status === 0) {
-        await sleep(500 * (attempt + 1))
-        continue
+    for (let attempt = 0; attempt < RETRIES_PER_MODEL; attempt++) {
+      let roundOk = false
+
+      for (let round = 0; round < MAX_TOOL_ROUNDS; round++) {
+        const result = await callModel({
+          model,
+          contents: attemptContents,
+          channel,
+          timeoutMs,
+          tools,
+        })
+
+        if (!result.ok) {
+          if (isBusy(result.status, result.message) || result.status === 404 || result.status === 0) {
+            await sleep(500 * (attempt + 1))
+            break
+          }
+          console.error(`[gemini] ${model} error`, result.status, result.message)
+          roundOk = false
+          break
+        }
+
+        roundOk = true
+
+        if (result.functionCalls.length) {
+          console.log(
+            `[gemini] tools=${result.functionCalls.map((c) => c.name).join(',')} model=${model}`,
+          )
+          attemptContents.push({
+            role: 'model',
+            parts: result.rawParts as GeminiPart[],
+          })
+
+          const responseParts: GeminiPart[] = []
+          for (const call of result.functionCalls) {
+            const toolResult = await executeAgentTool(
+              call.name,
+              call.args,
+              { contactPhone: input.contactPhone },
+              toolMode,
+            )
+            console.log(
+              `[gemini] tool ${call.name} ->`,
+              typeof toolResult === 'object' && toolResult && 'ok' in (toolResult as object)
+                ? (toolResult as { ok?: boolean }).ok
+                : 'data',
+            )
+            responseParts.push({
+              functionResponse: {
+                name: call.name,
+                response:
+                  toolResult && typeof toolResult === 'object'
+                    ? (toolResult as Record<string, unknown>)
+                    : { result: toolResult },
+              },
+            })
+          }
+          attemptContents.push({ role: 'user', parts: responseParts })
+          continue
+        }
+
+        if (result.text) return result.text
       }
+
+      if (!roundOk) continue
       break
     }
   }

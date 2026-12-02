@@ -41,6 +41,7 @@ export async function POST(req: Request) {
       history,
       userText: message,
       channel: 'web',
+      toolMode: 'public',
     })
 
     await prisma.chatLog.create({

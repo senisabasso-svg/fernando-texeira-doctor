@@ -132,6 +132,8 @@ async function handleInbound(input: {
       userText: input.userText,
       channel: 'whatsapp',
       image: input.image,
+      contactPhone: input.from,
+      toolMode: 'public',
     })
   } catch (err) {
     isError = true

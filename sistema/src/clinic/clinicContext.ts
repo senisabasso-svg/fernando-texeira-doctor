@@ -38,22 +38,51 @@ IDENTIDAD BREVE
 Consultorio en Uruguay 1580, Barrio Centro, Salto. Tel. 4733 4971. Instagram @drfernandotexeiranunez.
 `.trim()
 
-export function systemPromptForChannel(channel: 'web' | 'whatsapp' = 'web'): string {
+const BOOKING_RULES = `
+AGENDA REAL (herramientas)
+- Tenés tools del sistema: get_clinic_schedule, list_available_slots, find_or_create_patient, book_appointment, list_my_appointments, cancel_appointment.
+- Para agendar necesitás: nombre y apellido, fecha, hora, motivo. El teléfono puede ser el del chat.
+- Antes de ofrecer un horario concreto, preferí list_available_slots para esa fecha.
+- NUNCA digas que el turno quedó confirmado / agendado / reservado salvo que book_appointment haya respondido ok:true.
+- Si book_appointment falla (ocupado / fuera de horario), explicá el motivo y ofrecé alternativas de availableSameDay o pedí otra hora.
+- Si falta un dato, pedilo; no inventes que ya está anotado.
+- Duraciones orientativas: evaluación ~15 min, ortodoncia/limpieza ~15–30, blanqueamiento ~60, extracción/resinas ~30.
+`.trim()
+
+export function systemPromptForChannel(
+  channel: 'web' | 'whatsapp' | 'admin' = 'web',
+): string {
+  if (channel === 'admin') {
+    return [
+      'Sos el asistente interno del consultorio odontológico (panel del staff).',
+      'Respondé en español rioplatense, breve y preciso.',
+      'Usá siempre las tools (search_patients, get_patient_summary, count_appointments, list_day_agenda) para datos reales.',
+      'No inventes historiales, saldos ni turnos. Si la tool no encuentra datos, decilo.',
+      'No inventes precios ni diagnósticos clínicos.',
+    ].join('\n')
+  }
+
   if (channel === 'whatsapp') {
     return [
       CLINIC_SYSTEM_PROMPT,
       '',
+      BOOKING_RULES,
+      '',
       'CANAL: WhatsApp',
-      '- El paciente ya está hablando por WhatsApp: podés coordinar el turno por este mismo chat.',
-      '- Si necesita humano, pedile que escriba “hablar con secretaria” o que llame al 4733 4971.',
+      '- Coordiná el turno por este chat usando las tools.',
+      '- El teléfono del contacto ya viene en el mensaje del sistema; usalo al agendar si el paciente no dicta otro.',
+      '- Si necesita humano, pedile “hablar con secretaria” o Tel. 4733 4971.',
     ].join('\n')
   }
 
   return [
     CLINIC_SYSTEM_PROMPT,
     '',
+    BOOKING_RULES,
+    '',
     'CANAL: Web',
-    '- NUNCA recomiendes WhatsApp ni mensajería. Turnos → pestaña Agenda de esta web o Tel. 4733 4971.',
+    '- Podés agendar por este chat con las tools.',
+    '- NUNCA recomiendes WhatsApp. Si preferís humano: Tel. 4733 4971.',
   ].join('\n')
 }
 

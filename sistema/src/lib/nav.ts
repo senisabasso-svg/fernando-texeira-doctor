@@ -24,7 +24,14 @@ export const NAV_GROUPS: NavGroup[] = [
   {
     label: 'Inicio',
     visible: () => true,
-    items: [{ label: 'Inicio', href: '/' }],
+    items: [
+      { label: 'Inicio', href: '/' },
+      {
+        label: 'Asistente IA',
+        href: '/asistente',
+        roles: ['ADMIN', 'DOCTOR', 'ASSISTANT'],
+      },
+    ],
   },
   {
     label: 'Agenda',
@@ -90,6 +97,9 @@ export function filterNavForRole(role: Role): NavGroup[] {
 export function pathAllowedForRole(pathname: string, role: Role): boolean {
   if (pathname === '/perfil' || pathname === '/') return true
 
+  if (pathname.startsWith('/asistente')) {
+    return canAccessClinical(role) && role !== 'LAB'
+  }
   if (pathname.startsWith('/usuarios') || pathname.startsWith('/configuracion')) {
     return canAccessUsers(role) || canAccessSettings(role)
   }
