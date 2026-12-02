@@ -95,51 +95,105 @@ export function BarCompareChart({
   )
 }
 
-const PIE_COLORS = ['#0f766e', '#1d4ed8', '#b45309', '#be123c', '#334155', '#7c3aed', '#0891b2']
+const PIE_COLORS = ['#0f766e', '#1d4ed8', '#b45309', '#be123c', '#334155', '#7c3aed', '#0891b2', '#db2777']
+
+function polar(cx: number, cy: number, r: number, a: number) {
+  return { x: cx + r * Math.cos(a), y: cy + r * Math.sin(a) }
+}
 
 export function PieChart({
   slices,
+  title = 'Distribución de ingresos por procedimiento',
+  donut = false,
+  centerLabel,
+  emptyLabel = 'Sin datos en el período.',
+  colors,
 }: {
   slices: Array<{ label: string; value: number }>
+  title?: string
+  /** Anillo (donut) en lugar de pizza sólida */
+  donut?: boolean
+  centerLabel?: string
+  emptyLabel?: string
+  colors?: string[]
 }) {
-  const total = slices.reduce((s, x) => s + x.value, 0) || 1
-  let angle = 0
-  const paths = slices.map((slice, i) => {
+  const palette = colors?.length ? colors : PIE_COLORS
+  const usable = slices.filter((s) => s.value > 0)
+  const total = usable.reduce((s, x) => s + x.value, 0)
+
+  if (!usable.length || total <= 0) {
+    return (
+      <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+        <h3 className="mb-4 text-sm font-semibold text-slate-900">{title}</h3>
+        <p className="py-10 text-center text-sm text-slate-500">{emptyLabel}</p>
+      </div>
+    )
+  }
+
+  const outer = 42
+  const inner = donut ? 24 : 0
+  let angle = -Math.PI / 2
+  const paths = usable.map((slice, i) => {
     const start = angle
     const portion = (slice.value / total) * Math.PI * 2
     angle += portion
-    const x1 = 50 + 40 * Math.cos(start)
-    const y1 = 50 + 40 * Math.sin(start)
-    const x2 = 50 + 40 * Math.cos(angle)
-    const y2 = 50 + 40 * Math.sin(angle)
+    const end = angle
     const large = portion > Math.PI ? 1 : 0
+    const o1 = polar(50, 50, outer, start)
+    const o2 = polar(50, 50, outer, end)
+    let d: string
+    if (donut && inner > 0) {
+      const i1 = polar(50, 50, inner, end)
+      const i2 = polar(50, 50, inner, start)
+      d = [
+        `M ${o1.x} ${o1.y}`,
+        `A ${outer} ${outer} 0 ${large} 1 ${o2.x} ${o2.y}`,
+        `L ${i1.x} ${i1.y}`,
+        `A ${inner} ${inner} 0 ${large} 0 ${i2.x} ${i2.y}`,
+        'Z',
+      ].join(' ')
+    } else {
+      d = `M50,50 L${o1.x},${o1.y} A${outer},${outer} 0 ${large} 1 ${o2.x},${o2.y} Z`
+    }
     return {
-      d: `M50,50 L${x1},${y1} A40,40 0 ${large} 1 ${x2},${y2} Z`,
-      color: PIE_COLORS[i % PIE_COLORS.length],
+      d,
+      color: palette[i % palette.length]!,
       label: slice.label,
       value: slice.value,
+      pct: Math.round((slice.value / total) * 100),
     }
   })
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
-      <h3 className="mb-4 text-sm font-semibold text-slate-900">
-        Distribución de ingresos por procedimiento
-      </h3>
+      <h3 className="mb-4 text-sm font-semibold text-slate-900">{title}</h3>
       <div className="flex flex-col items-center gap-4 sm:flex-row">
-        <svg viewBox="0 0 100 100" className="h-44 w-44">
+        <div className="relative">
+          <svg viewBox="0 0 100 100" className="h-44 w-44 drop-shadow-sm">
+            {paths.map((p) => (
+              <path key={p.label} d={p.d} fill={p.color} className="transition-opacity hover:opacity-90">
+                <title>{`${p.label}: ${p.value} (${p.pct}%)`}</title>
+              </path>
+            ))}
+          </svg>
+          {donut && (
+            <div className="pointer-events-none absolute inset-0 flex flex-col items-center justify-center text-center">
+              <span className="text-lg font-semibold tabular-nums text-slate-900">{total}</span>
+              <span className="max-w-[4.5rem] text-[10px] leading-tight text-slate-500">
+                {centerLabel ?? 'total'}
+              </span>
+            </div>
+          )}
+        </div>
+        <ul className="w-full space-y-1.5 text-xs text-slate-700 sm:flex-1">
           {paths.map((p) => (
-            <path key={p.label} d={p.d} fill={p.color}>
-              <title>{`${p.label}: ${p.value}`}</title>
-            </path>
-          ))}
-        </svg>
-        <ul className="space-y-1 text-xs text-slate-700">
-          {paths.map((p) => (
-            <li key={p.label} className="flex items-center gap-2">
-              <span className="h-2.5 w-2.5 rounded-sm" style={{ backgroundColor: p.color }} />
-              <span>
-                {p.label} ({Math.round((p.value / total) * 100)}%)
+            <li key={p.label} className="flex items-center justify-between gap-2">
+              <span className="flex min-w-0 items-center gap-2">
+                <span className="h-2.5 w-2.5 shrink-0 rounded-full" style={{ backgroundColor: p.color }} />
+                <span className="truncate">{p.label}</span>
+              </span>
+              <span className="shrink-0 tabular-nums text-slate-500">
+                {p.value} · {p.pct}%
               </span>
             </li>
           ))}

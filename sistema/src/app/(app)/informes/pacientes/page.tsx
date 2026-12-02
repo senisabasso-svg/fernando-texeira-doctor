@@ -3,15 +3,17 @@ import type { ReactNode } from 'react'
 import { requireRole } from '@/lib/auth-guards'
 import { PageHeader } from '@/components/page-header'
 import { DateRangeFilter } from '@/components/date-range-filter'
-import { HorizontalBarChart } from '@/components/simple-charts'
+import { HorizontalBarChart, PieChart } from '@/components/simple-charts'
 import { ReportExportButtons } from '@/components/report-export-buttons'
 import { MoneyDisplay } from '@/components/money-display'
 import { prisma } from '@/lib/prisma'
 import { toNumber } from '@/lib/money'
 import { patientFullName } from '@/lib/patients'
 import { combineClinicDateTime, clinicDayBounds } from '@/lib/tz'
+import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
 
 const TOP_N = 15
+const PIE_TOP = 8
 
 function yearBounds() {
   const y = new Date().getFullYear()
@@ -34,7 +36,7 @@ export default async function InformePacientesPage({
   const from = combineClinicDateTime(desde, '00:00')
   const to = clinicDayBounds(combineClinicDateTime(hasta, '12:00')).end
 
-  const [mostBooked, mostCancelled, topDebt] = await Promise.all([
+  const [mostBooked, mostCancelled, topDebt, statusCounts] = await Promise.all([
     prisma.$queryRaw<
       Array<{ patientId: number; firstName: string; lastName: string; total: bigint }>
     >`
@@ -79,6 +81,15 @@ export default async function InformePacientesPage({
       ORDER BY balance DESC
       LIMIT ${TOP_N}
     `,
+    prisma.appointment.groupBy({
+      by: ['status'],
+      where: {
+        deletedAt: null,
+        startsAt: { gte: from, lt: to },
+        patient: { deletedAt: null },
+      },
+      _count: { _all: true },
+    }),
   ])
 
   const bookedPoints = mostBooked.map((r) => ({
@@ -96,6 +107,33 @@ export default async function InformePacientesPage({
     value: toNumber(r.balance as string | number),
     href: `/pacientes/${r.patientId}`,
   }))
+
+  const statusOrder = ['SCHEDULED', 'CONFIRMED', 'ATTENDED', 'NO_SHOW', 'CANCELLED'] as const
+  const statusMap = new Map(statusCounts.map((r) => [r.status, r._count._all]))
+  const statusPie = statusOrder
+    .map((status) => ({
+      label: APPOINTMENT_STATUS_LABELS[status] ?? status,
+      value: statusMap.get(status) ?? 0,
+    }))
+    .filter((s) => s.value > 0)
+
+  const cancelledTotal = statusMap.get('CANCELLED') ?? 0
+  const keptTotal = [...statusMap.entries()]
+    .filter(([s]) => s !== 'CANCELLED')
+    .reduce((acc, [, n]) => acc + n, 0)
+  const outcomePie = [
+    { label: 'Vigentes / otros', value: keptTotal },
+    { label: 'Canceladas', value: cancelledTotal },
+  ].filter((s) => s.value > 0)
+
+  const cancelledSharePie = cancelledPoints.slice(0, PIE_TOP).map((p) => ({
+    label: p.label,
+    value: p.value,
+  }))
+  const cancelledRest = cancelledPoints.slice(PIE_TOP).reduce((acc, p) => acc + p.value, 0)
+  if (cancelledRest > 0) {
+    cancelledSharePie.push({ label: 'Otros pacientes', value: cancelledRest })
+  }
 
   const exportRows = [
     ...bookedPoints.map((p) => ({
@@ -151,6 +189,46 @@ export default async function InformePacientesPage({
         </Link>
       </div>
 
+      <section className="mb-8">
+        <div className="mb-3 flex items-end justify-between gap-3">
+          <div>
+            <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Gráficas</h2>
+            <p className="mt-1 text-sm text-slate-600">
+              Distribución circular del período filtrado ({desde} → {hasta}).
+            </p>
+          </div>
+        </div>
+        <div className="grid gap-4 lg:grid-cols-3">
+          <PieChart
+            title="Consultas canceladas vs resto"
+            donut
+            centerLabel="turnos"
+            slices={outcomePie}
+            colors={['#0f766e', '#be123c']}
+            emptyLabel="Sin turnos en el período."
+          />
+          <PieChart
+            title="Turnos por estado"
+            donut
+            centerLabel="estados"
+            slices={statusPie}
+            colors={['#1d4ed8', '#0891b2', '#0f766e', '#b45309', '#be123c']}
+            emptyLabel="Sin turnos en el período."
+          />
+          <PieChart
+            title={`Quién más canceló (top ${PIE_TOP})`}
+            donut
+            centerLabel="cancel."
+            slices={cancelledSharePie}
+            colors={['#be123c', '#e11d48', '#f43f5e', '#fb7185', '#9f1239', '#881337', '#334155', '#64748b']}
+            emptyLabel="Sin cancelaciones en el período."
+          />
+        </div>
+      </section>
+
+      <div className="mb-3">
+        <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-500">Rankings</h2>
+      </div>
       <div className="grid gap-4 lg:grid-cols-3">
         <HorizontalBarChart
           title={`Más consultas agendadas (top ${TOP_N})`}
