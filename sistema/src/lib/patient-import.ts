@@ -39,10 +39,15 @@ const ALIASES: Record<string, PatientImportColumnKey> = {
   birth_date: 'birthDate',
   telefono: 'phone',
   celular: 'phone',
+  celular_e164: 'phone',
   phone: 'phone',
   telefonofijo: 'phoneLandline',
   telefono_fijo: 'phoneLandline',
   phonelandline: 'phoneLandline',
+  // nombre completo del padrón (si no hay columna apellido, se parte después)
+  nombrecompleto: 'firstName',
+  nombre_completo: 'firstName',
+  fullname: 'firstName',
   email: 'email',
   correo: 'email',
   direccion: 'address',
@@ -161,12 +166,30 @@ export function mapCsvToPatientRows(text: string): {
     return key ?? null
   })
 
-  if (!mapping.includes('firstName') || !mapping.includes('lastName')) {
-    errors.push('Faltan columnas obligatorias: nombre y apellido.')
+  const hasFirst = mapping.includes('firstName')
+  const hasLast = mapping.includes('lastName')
+  if (!hasFirst && !hasLast) {
+    errors.push('Falta columna de nombre (nombre / apellido / nombrecompleto).')
     return { rows: [], errors }
   }
 
-  const unknown = headerCells.filter((_, i) => mapping[i] == null && headerCells[i])
+  // Índices auxiliares del padrón consolidado (no son campos Patient).
+  const historiaIdx = headerCells.findIndex(
+    (h) => ['nro_historia', 'nrohistoria', 'historia'].includes(h.toLowerCase().replace(/\s+/g, '')),
+  )
+  const idIdx = headerCells.findIndex((h) => h.toLowerCase() === 'id')
+  const saldoIdx = headerCells.findIndex((h) =>
+    ['saldo_pendiente', 'saldo'].includes(h.toLowerCase().replace(/\s+/g, '')),
+  )
+  const cel2Idx = headerCells.findIndex((h) =>
+    ['celular_2', 'celular2'].includes(h.toLowerCase().replace(/\s+/g, '')),
+  )
+
+  const unknown = headerCells.filter((_, i) => {
+    if (mapping[i] != null) return false
+    const h = headerCells[i]!.toLowerCase().replace(/\s+/g, '')
+    return !['id', 'ids_fusionados', 'nro_historia', 'nrohistoria', 'historia', 'historias_alternativas', 'celular_e164', 'celular_2', 'celular2', 'saldo_pendiente', 'saldo', 'calidad_contacto', 'estado', 'telefono_original'].includes(h)
+  })
   if (unknown.length) {
     errors.push(`Columnas no reconocidas (se ignoran): ${unknown.join(', ')}`)
   }
@@ -188,15 +211,59 @@ export function mapCsvToPatientRows(text: string): {
     doctorEmail: '',
   })
 
+  /** Padrón tipo "Abarno Camila" = Apellido + Nombre(s). */
+  function splitFullName(full: string): { firstName: string; lastName: string } {
+    const parts = full.trim().replace(/\s+/g, ' ').split(' ').filter(Boolean)
+    if (parts.length === 0) return { firstName: 'Paciente', lastName: '—' }
+    if (parts.length === 1) return { firstName: parts[0]!, lastName: '—' }
+    return { lastName: parts[0]!, firstName: parts.slice(1).join(' ') }
+  }
+
   const rows: PatientImportRow[] = []
   for (let r = 1; r < table.length; r++) {
     const line = table[r]!
     const obj = emptyRow()
     mapping.forEach((key, i) => {
       if (!key) return
+      // Si hay varias columnas de teléfono, no pises un valor ya cargado con vacío.
+      if ((key === 'phone' || key === 'phoneLandline') && obj[key] && !(line[i] ?? '').trim()) return
+      if ((key === 'phone' || key === 'phoneLandline') && obj[key] && (line[i] ?? '').trim()) {
+        // Preferí el primer teléfono no vacío; si ya hay, dejalo.
+        return
+      }
       obj[key] = (line[i] ?? '').trim()
     })
+
+    // Si no vino apellido separado, partir el "nombre" completo del padrón.
+    if (!hasLast || !obj.lastName) {
+      const full = [obj.lastName, obj.firstName].filter(Boolean).join(' ').trim() || obj.firstName
+      if (full) {
+        const split = splitFullName(full)
+        obj.firstName = split.firstName
+        obj.lastName = split.lastName
+      }
+    }
+
+    const extraNotes: string[] = []
+    if (historiaIdx >= 0 && (line[historiaIdx] ?? '').trim()) {
+      extraNotes.push(`Historia: ${(line[historiaIdx] ?? '').trim()}`)
+    }
+    if (idIdx >= 0 && (line[idIdx] ?? '').trim()) {
+      extraNotes.push(`ID padrón: ${(line[idIdx] ?? '').trim()}`)
+    }
+    if (saldoIdx >= 0 && (line[saldoIdx] ?? '').trim() && (line[saldoIdx] ?? '').trim() !== '0') {
+      extraNotes.push(`Saldo export: ${(line[saldoIdx] ?? '').trim()}`)
+    }
+    if (cel2Idx >= 0 && (line[cel2Idx] ?? '').trim()) {
+      extraNotes.push(`Celular 2: ${(line[cel2Idx] ?? '').trim()}`)
+    }
+    if (extraNotes.length) {
+      obj.notes = [obj.notes, ...extraNotes].filter(Boolean).join(' · ')
+    }
+
     if (!obj.firstName && !obj.lastName && !obj.documentId && !obj.phone) continue
+    if (!obj.firstName) obj.firstName = 'Paciente'
+    if (!obj.lastName) obj.lastName = '—'
     rows.push(obj)
   }
 

@@ -6,7 +6,7 @@ import { prisma } from '@/lib/prisma'
 import { requireRole } from '@/lib/auth-guards'
 import { mapCsvToPatientRows, type PatientImportRow } from '@/lib/patient-import'
 
-const MAX_ROWS = 500
+const MAX_ROWS = 10000
 
 const rowSchema = z.object({
   firstName: z.string().trim().min(1).max(80),

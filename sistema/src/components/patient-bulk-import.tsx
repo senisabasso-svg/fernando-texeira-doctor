@@ -66,7 +66,9 @@ export function PatientBulkImport({ doctors }: { doctors: DoctorOption[] }) {
         <div>
           <h2 className="text-lg font-semibold text-slate-900">Importar masivo de pacientes</h2>
           <p className="mt-1 text-sm text-slate-600">
-            Subí un CSV con todos los datos de ficha. Máximo 500 filas por vez.
+            Formato: <strong>CSV</strong> (no Excel directo). Podés exportar tu .xlsx a CSV o usar la
+            plantilla. También acepta el padrón consolidado (columna <code>nombre</code> completa,
+            <code>celular</code>, <code>telefono_fijo</code>, etc.). Máximo 10.000 filas.
           </p>
         </div>
         <button
