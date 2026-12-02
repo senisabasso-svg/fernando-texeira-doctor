@@ -8,6 +8,7 @@ import {
   updateAppointment,
   type OverlapInfo,
 } from '@/app/actions/appointments'
+import { listAppointmentMediaAction } from '@/app/actions/patient-media'
 import { PatientCombobox, type PatientOption } from './patient-combobox'
 import { ConfirmDialog } from './confirm-dialog'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
@@ -85,11 +86,32 @@ export function AppointmentFormDialog({
   const [busy, setBusy] = useState(false)
   const [confirmDelete, setConfirmDelete] = useState(false)
   const [forceOverlap, setForceOverlap] = useState(false)
+  const [media, setMedia] = useState<
+    Array<{ id: string; caption: string | null; source: string; createdAt: Date | string }>
+  >([])
 
   const activeCategories = useMemo(
     () => categories.filter((c) => c.isActive || c.id === appointment?.categoryId),
     [categories, appointment?.categoryId],
   )
+
+  useEffect(() => {
+    if (!open || mode !== 'edit' || !appointment) {
+      setMedia([])
+      return
+    }
+    let cancelled = false
+    listAppointmentMediaAction(appointment.id, appointment.patientId)
+      .then((rows) => {
+        if (!cancelled) setMedia(rows)
+      })
+      .catch(() => {
+        if (!cancelled) setMedia([])
+      })
+    return () => {
+      cancelled = true
+    }
+  }, [open, mode, appointment])
 
   useEffect(() => {
     if (!open) return
@@ -337,6 +359,39 @@ export function AppointmentFormDialog({
                 className={inputClass}
               />
             </label>
+
+            {mode === 'edit' && media.length > 0 && (
+              <div className="grid gap-2">
+                <span className="text-sm font-medium">Fotos del paciente (WhatsApp)</span>
+                <div className="flex flex-wrap gap-2">
+                  {media.map((m) => (
+                    <a
+                      key={m.id}
+                      href={`/api/patient-media/${m.id}`}
+                      target="_blank"
+                      rel="noreferrer"
+                      className="block overflow-hidden rounded-lg border border-slate-200"
+                      title={m.caption || 'Foto'}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element */}
+                      <img
+                        src={`/api/patient-media/${m.id}`}
+                        alt={m.caption || 'Foto'}
+                        className="h-20 w-20 object-cover"
+                      />
+                    </a>
+                  ))}
+                </div>
+                {appointment?.patientId && (
+                  <a
+                    href={`/pacientes/${appointment.patientId}/fotos`}
+                    className="text-xs font-medium text-teal-700 hover:underline"
+                  >
+                    Ver todas en la ficha
+                  </a>
+                )}
+              </div>
+            )}
 
             {warnings.length > 0 && (
               <div className="rounded-lg bg-amber-50 px-3 py-2 text-sm text-amber-900">

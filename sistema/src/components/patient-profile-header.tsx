@@ -14,7 +14,7 @@ type Props = {
     doctor: { name: string }
   }
   balance: number
-  activeTab: 'datos' | 'turnos' | 'pagos'
+  activeTab: 'datos' | 'turnos' | 'pagos' | 'fotos'
 }
 
 export function PatientProfileHeader({ patient, balance, activeTab }: Props) {
@@ -23,6 +23,7 @@ export function PatientProfileHeader({ patient, balance, activeTab }: Props) {
     { key: 'datos' as const, href: `/pacientes/${patient.id}`, label: 'Datos' },
     { key: 'turnos' as const, href: `/pacientes/${patient.id}/turnos`, label: 'Turnos' },
     { key: 'pagos' as const, href: `/pacientes/${patient.id}/pagos`, label: 'Pagos' },
+    { key: 'fotos' as const, href: `/pacientes/${patient.id}/fotos`, label: 'Fotos' },
   ]
 
   return (

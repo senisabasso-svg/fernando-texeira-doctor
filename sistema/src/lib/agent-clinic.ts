@@ -432,6 +432,12 @@ export async function bookAppointment(input: {
     })
     if (!result.ok) return result
     patientId = result.patient.id
+    try {
+      const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
+      await linkOrphanMediaToPatient(patientId, phone)
+    } catch (err) {
+      console.error('[bookAppointment] linkOrphanMediaToPatient failed', err)
+    }
   }
 
   const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
@@ -578,6 +584,20 @@ export async function bookAppointment(input: {
       updatedById: actorId,
     },
   })
+
+  try {
+    // Fotos recientes del paciente sin turno → las colgamos del turno recién creado.
+    await prisma.patientMedia.updateMany({
+      where: {
+        patientId,
+        appointmentId: null,
+        createdAt: { gte: new Date(Date.now() - 48 * 60 * 60 * 1000) },
+      },
+      data: { appointmentId: created.id },
+    })
+  } catch (err) {
+    console.error('[bookAppointment] attach recent media failed', err)
+  }
 
   await prisma.auditLog.create({
     data: {

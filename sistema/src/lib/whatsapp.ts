@@ -1,5 +1,6 @@
 import { prisma } from '@/lib/prisma'
 import { generateClinicReply } from '@/lib/gemini'
+import { saveWhatsAppPatientMedia } from '@/lib/patient-media'
 import { siteEnv } from '@/lib/site-env'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -75,6 +76,17 @@ export async function handleWhatsAppWebhookBody(body: unknown) {
         console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
         try {
           const image = await downloadWhatsAppImage(msg.image.id)
+          try {
+            await saveWhatsAppPatientMedia({
+              fromPhone: from,
+              image,
+              caption,
+              waMessageId: msg.id,
+              sessionId,
+            })
+          } catch (persistErr) {
+            console.error('[whatsapp] failed to persist image in DB', persistErr)
+          }
           await handleInbound({
             from,
             sessionId,

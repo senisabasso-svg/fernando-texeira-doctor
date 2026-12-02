@@ -71,6 +71,7 @@ model Patient {
 
   appointments Appointment[]
   payments     Payment[]
+  media        PatientMedia[]
 
   createdById String?
   createdBy   User?   @relation("PatientCreatedBy", fields: [createdById], references: [id])
@@ -123,6 +124,8 @@ model Appointment {
   isImportant Boolean           @default(false)
   notes       String?           @db.Text
 
+  media       PatientMedia[]
+
   createdById String?
   createdBy   User?   @relation("AppointmentCreatedBy", fields: [createdById], references: [id])
   updatedById String?
@@ -135,6 +138,34 @@ model Appointment {
   @@index([startsAt])
   @@index([doctorId, startsAt])
   @@index([patientId])
+}
+
+/// Fotos enviadas por WhatsApp (u otros canales), guardadas en Postgres.
+model PatientMedia {
+  id            String   @id @default(cuid())
+  patientId     Int?
+  patient       Patient? @relation(fields: [patientId], references: [id], onDelete: SetNull)
+  appointmentId Int?
+  appointment   Appointment? @relation(fields: [appointmentId], references: [id], onDelete: SetNull)
+
+  /// Teléfono normalizado / crudo del remitente (sirve si aún no hay ficha)
+  phone         String?
+  mimeType      String
+  /// Binario de la imagen en la base
+  data          Bytes
+  byteSize      Int
+  caption       String?  @db.Text
+  source        String   @default("whatsapp")
+  waMessageId   String?
+  sessionId     String?
+
+  createdAt     DateTime @default(now())
+
+  @@index([patientId, createdAt])
+  @@index([appointmentId])
+  @@index([phone])
+  @@index([sessionId])
+  @@index([createdAt])
 }
 
 // ── FACTURACIÓN ──────────────────────────────────────────────────────────────

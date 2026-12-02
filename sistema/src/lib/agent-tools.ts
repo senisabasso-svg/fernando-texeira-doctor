@@ -252,6 +252,12 @@ export async function executeAgentTool(
             contactPhone: ctx.contactPhone || undefined,
           })
           if (!result.ok) return result
+          try {
+            const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
+            await linkOrphanMediaToPatient(result.patient.id, result.patient.phone)
+          } catch (err) {
+            console.error('[agent-tools] linkOrphanMediaToPatient failed', err)
+          }
           return {
             ok: true,
             created: result.created,
