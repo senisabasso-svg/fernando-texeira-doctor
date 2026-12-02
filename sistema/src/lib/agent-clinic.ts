@@ -54,6 +54,38 @@ function splitName(fullName: string): { firstName: string; lastName: string } {
   return { firstName: parts[0]!, lastName: parts.slice(1).join(' ') }
 }
 
+const PLACEHOLDER_FIRST = new Set(['paciente', 'whatsapp', 'usuario', 'desconocido', 'n/a', 'na'])
+const PLACEHOLDER_LAST = new Set(['whatsapp', '—', '-', 'n/a', 'na', 'desconocido', 'sin apellido'])
+
+export function isPlaceholderPatientName(firstName: string, lastName: string) {
+  const f = firstName.trim().toLowerCase()
+  const l = lastName.trim().toLowerCase()
+  if (!f || PLACEHOLDER_FIRST.has(f)) return true
+  if (!l || PLACEHOLDER_LAST.has(l)) return true
+  return false
+}
+
+function resolveProvidedName(input: {
+  fullName?: string
+  firstName?: string
+  lastName?: string
+}): { firstName: string; lastName: string } | null {
+  if (input.firstName?.trim()) {
+    const names = {
+      firstName: input.firstName.trim(),
+      lastName: (input.lastName ?? '').trim() || '—',
+    }
+    if (isPlaceholderPatientName(names.firstName, names.lastName)) return null
+    return names
+  }
+  if (input.fullName?.trim()) {
+    const names = splitName(input.fullName)
+    if (isPlaceholderPatientName(names.firstName, names.lastName)) return null
+    return names
+  }
+  return null
+}
+
 export async function findPatientsByPhone(phone: string) {
   const variants = phoneSearchVariants(phone)
   if (!variants.length) return []
@@ -127,50 +159,66 @@ export async function findOrCreatePatient(input: {
   contactPhone?: string
 }) {
   const phone = normalizeUyPhone(input.phone || input.contactPhone)
-  if (phone) {
-    const existing = await findPatientsByPhone(phone)
-    if (existing[0]) {
-      const updates: Prisma.PatientUpdateInput = {}
-      if (input.fullName || input.firstName) {
-        const names = input.firstName
-          ? { firstName: input.firstName.trim(), lastName: (input.lastName ?? '—').trim() }
-          : splitName(input.fullName!)
-        if (
-          existing[0].firstName === 'Paciente' ||
-          existing[0].lastName === '—' ||
-          existing[0].lastName === '-'
-        ) {
-          updates.firstName = names.firstName
-          updates.lastName = names.lastName
-        }
-      }
-      if (input.reason?.trim()) updates.consultReason = input.reason.trim()
-      if (Object.keys(updates).length) {
-        await prisma.patient.update({ where: { id: existing[0].id }, data: updates })
-      }
-      return {
-        created: false,
-        patient: await prisma.patient.findUniqueOrThrow({ where: { id: existing[0].id } }),
-      }
+  if (!phone) {
+    return {
+      ok: false as const,
+      code: 'NEED_PHONE' as const,
+      error:
+        'Falta teléfono. En WhatsApp usá el del chat; en web pedí un celular uruguayo antes de crear o agendar.',
     }
   }
 
-  const names = input.firstName
-    ? { firstName: input.firstName.trim(), lastName: (input.lastName ?? '—').trim() || '—' }
-    : splitName(input.fullName || 'Paciente WhatsApp')
+  const providedName = resolveProvidedName(input)
+
+  const existing = await findPatientsByPhone(phone)
+  if (existing[0]) {
+    const updates: Prisma.PatientUpdateInput = {}
+    const needsName = isPlaceholderPatientName(existing[0].firstName, existing[0].lastName)
+    if (needsName) {
+      if (!providedName) {
+        return {
+          ok: false as const,
+          code: 'NEED_NAME' as const,
+          error:
+            'Este teléfono ya está en el sistema pero sin nombre real. Pedí nombre y apellido antes de continuar.',
+          patientId: existing[0].id,
+        }
+      }
+      updates.firstName = providedName.firstName
+      updates.lastName = providedName.lastName
+    }
+    if (input.reason?.trim()) updates.consultReason = input.reason.trim()
+    if (Object.keys(updates).length) {
+      await prisma.patient.update({ where: { id: existing[0].id }, data: updates })
+    }
+    return {
+      ok: true as const,
+      created: false,
+      patient: await prisma.patient.findUniqueOrThrow({ where: { id: existing[0].id } }),
+    }
+  }
+
+  if (!providedName) {
+    return {
+      ok: false as const,
+      code: 'NEED_NAME' as const,
+      error:
+        'Antes de crear el paciente o agendar, pedí nombre y apellido. No uses placeholders como “Paciente WhatsApp”.',
+    }
+  }
 
   const doctor = await defaultDoctorId()
   const actorId = await systemActorId()
 
   const patient = await prisma.patient.create({
     data: {
-      firstName: names.firstName,
-      lastName: names.lastName,
+      firstName: providedName.firstName,
+      lastName: providedName.lastName,
       phone,
       doctorId: doctor.id,
       consultReason: input.reason?.trim() || null,
       referralSource: 'WhatsApp / Agente IA',
-      notes: phone ? `Tel. origen agente: ${phone}` : null,
+      notes: `Tel. origen agente: ${phone}`,
       createdById: actorId,
       updatedById: actorId,
     },
@@ -186,7 +234,7 @@ export async function findOrCreatePatient(input: {
     },
   })
 
-  return { created: true, patient }
+  return { ok: true as const, created: true, patient }
 }
 
 async function hasOverlap(doctorId: string, startsAt: Date, endsAt: Date, excludeId?: number) {
@@ -333,29 +381,70 @@ export async function bookAppointment(input: {
     return { ok: false as const, error: 'Fecha u hora inválida. Usá YYYY-MM-DD y HH:mm.' }
   }
 
-  let patientId = input.patientId
+  const phone = normalizeUyPhone(input.contactPhone || input.phone)
+  if (!phone) {
+    return {
+      ok: false as const,
+      code: 'NEED_PHONE' as const,
+      error:
+        'No se puede agendar sin teléfono. En WhatsApp usá el del chat; en web pedí el celular primero.',
+    }
+  }
+
+  let patientId: number | undefined
+  if (input.patientId) {
+    const candidate = await prisma.patient.findFirst({
+      where: { id: input.patientId, deletedAt: null },
+      select: { id: true, phone: true, firstName: true, lastName: true },
+    })
+    if (!candidate) return { ok: false as const, error: 'Paciente no encontrado.' }
+    const candidatePhone = normalizeUyPhone(candidate.phone)
+    // Solo aceptar patientId si pertenece al mismo teléfono del chat / dictado.
+    if (candidatePhone && candidatePhone === phone) {
+      patientId = candidate.id
+      const providedName = resolveProvidedName(input)
+      if (isPlaceholderPatientName(candidate.firstName, candidate.lastName)) {
+        if (!providedName) {
+          return {
+            ok: false as const,
+            code: 'NEED_NAME' as const,
+            error:
+              'El paciente existe pero sin nombre real. Pedí nombre y apellido antes de agendar.',
+            patientId: candidate.id,
+          }
+        }
+        await prisma.patient.update({
+          where: { id: candidate.id },
+          data: { firstName: providedName.firstName, lastName: providedName.lastName },
+        })
+      }
+    }
+  }
+
   if (!patientId) {
-    const { patient } = await findOrCreatePatient({
+    const result = await findOrCreatePatient({
       fullName: input.fullName,
       firstName: input.firstName,
       lastName: input.lastName,
-      phone: input.phone,
-      contactPhone: input.contactPhone,
+      phone,
+      contactPhone: phone,
       reason: input.reason,
     })
-    patientId = patient.id
-  } else {
-    const exists = await prisma.patient.findFirst({
-      where: { id: patientId, deletedAt: null },
-      select: { id: true },
-    })
-    if (!exists) return { ok: false as const, error: 'Paciente no encontrado.' }
+    if (!result.ok) return result
+    patientId = result.patient.id
   }
 
   const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
-  const related = await findPatientsByPhone(
-    input.phone || input.contactPhone || patient.phone || '',
-  )
+  if (isPlaceholderPatientName(patient.firstName, patient.lastName)) {
+    return {
+      ok: false as const,
+      code: 'NEED_NAME' as const,
+      error: 'No se agenda con nombre placeholder. Pedí nombre y apellido al paciente.',
+      patientId,
+    }
+  }
+
+  const related = await findPatientsByPhone(phone || patient.phone || '')
   const patientIds = Array.from(new Set([patientId, ...related.map((p) => p.id)]))
 
   const mode = input.mode ?? 'new'

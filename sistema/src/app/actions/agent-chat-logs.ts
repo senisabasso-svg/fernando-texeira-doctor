@@ -1,0 +1,106 @@
+'use server'
+
+import type { Prisma } from '@prisma/client'
+import { prisma } from '@/lib/prisma'
+import { requireRole } from '@/lib/auth-guards'
+
+const TOPICS = {
+  turnos: ['turno', 'agenda', 'cita', 'reserv', 'horario de atención'],
+  ortodoncia: ['ortodoncia', 'bracket', 'brackets', 'alineador', 'frenos'],
+  implantes: ['implante', 'implantes'],
+  pagos: ['pago', 'pagos', 'precio', 'costo', 'cosalco', 'mercado pago', 'tarjeta'],
+  horarios: ['horario', 'abre', 'cierr', 'lunes', 'martes', 'viernes'],
+  urgencia: ['dolor', 'hinchaz', 'sangr', 'urgencia', 'infección', 'molesta'],
+} as const
+
+function topicWhere(topic: string): Prisma.ChatLogWhereInput | null {
+  if (!topic || topic === 'todos') return null
+  if (topic === 'errores') return { answer: { startsWith: '[error]' } }
+  const words = TOPICS[topic as keyof typeof TOPICS]
+  if (!words) return null
+  return {
+    OR: words.flatMap((w) => [
+      { question: { contains: w, mode: 'insensitive' as const } },
+      { answer: { contains: w, mode: 'insensitive' as const } },
+    ]),
+  }
+}
+
+export type ChatLogFilters = {
+  page?: number
+  pageSize?: number
+  q?: string
+  topic?: string
+  from?: string
+  to?: string
+}
+
+export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
+  await requireRole('ADMIN')
+
+  const page = Math.max(1, filters.page ?? 1)
+  const pageSize = Math.min(100, Math.max(1, filters.pageSize ?? 30))
+  const skip = (page - 1) * pageSize
+  const q = (filters.q ?? '').trim()
+  const topic = (filters.topic ?? 'todos').trim()
+  const from = (filters.from ?? '').trim()
+  const to = (filters.to ?? '').trim()
+
+  const where: Prisma.ChatLogWhereInput = { AND: [] }
+  const and = where.AND as Prisma.ChatLogWhereInput[]
+
+  if (from) {
+    const d = new Date(`${from}T00:00:00`)
+    if (!Number.isNaN(d.getTime())) and.push({ createdAt: { gte: d } })
+  }
+  if (to) {
+    const d = new Date(`${to}T23:59:59.999`)
+    if (!Number.isNaN(d.getTime())) and.push({ createdAt: { lte: d } })
+  }
+  if (q) {
+    and.push({
+      OR: [
+        { question: { contains: q, mode: 'insensitive' } },
+        { answer: { contains: q, mode: 'insensitive' } },
+      ],
+    })
+  }
+  const tw = topicWhere(topic)
+  if (tw) and.push(tw)
+  const finalWhere = and.length ? where : {}
+
+  const [total, items, allForStats] = await Promise.all([
+    prisma.chatLog.count({ where: finalWhere }),
+    prisma.chatLog.findMany({
+      where: finalWhere,
+      orderBy: { createdAt: 'desc' },
+      skip,
+      take: pageSize,
+    }),
+    prisma.chatLog.findMany({
+      where: finalWhere,
+      select: { question: true, answer: true },
+      take: 2000,
+    }),
+  ])
+
+  const topicStats: Record<string, number> = {
+    turnos: 0,
+    ortodoncia: 0,
+    implantes: 0,
+    pagos: 0,
+    horarios: 0,
+    urgencia: 0,
+    errores: 0,
+  }
+
+  for (const row of allForStats) {
+    const text = `${row.question} ${row.answer ?? ''}`.toLowerCase()
+    if ((row.answer ?? '').startsWith('[error]')) topicStats.errores += 1
+    for (const [key, words] of Object.entries(TOPICS)) {
+      if (words.some((w) => text.includes(w))) topicStats[key] += 1
+    }
+  }
+
+  return { total, page, pageSize, items, topicStats }
+}

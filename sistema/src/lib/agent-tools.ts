@@ -52,22 +52,23 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'find_or_create_patient',
     description:
-      'Busca o crea el paciente con nombre y teléfono. Preferí el teléfono del chat de WhatsApp si está disponible.',
+      'Busca por teléfono (preferí el del chat WhatsApp) o crea paciente. OBLIGATORIO pasar nombre y apellido reales. Si responde NEED_NAME / NEED_PHONE, pedí eso al paciente y no inventes datos.',
     parameters: {
       type: 'object',
       properties: {
-        fullName: { type: 'string', description: 'Nombre y apellido' },
+        fullName: { type: 'string', description: 'Nombre y apellido reales del paciente' },
         firstName: { type: 'string' },
         lastName: { type: 'string' },
-        phone: { type: 'string', description: 'Teléfono del paciente' },
+        phone: { type: 'string', description: 'Teléfono (opcional si hay WhatsApp del chat)' },
         reason: { type: 'string', description: 'Motivo de consulta' },
       },
+      required: ['fullName'],
     },
   },
   {
     name: 'book_appointment',
     description:
-      'Agenda un turno REAL. Primero proponé el horario al paciente y recién después de su OK llamá esta tool. Si ya tiene turnos futuros, responde needsDecision (no crea): preguntá si quiere cambiar o sumar. Para “cambiame/cambiar/pasame a…” usá mode=reschedule o replaceExisting=true (cancela los otros futuros). Para quedar con más de un turno usá mode=additional. Nunca digas confirmado sin ok:true.',
+      'Agenda un turno REAL. Requiere nombre real (fullName) y teléfono (WhatsApp del chat o dictado). Primero proponé horario y esperá OK. Si NEED_NAME/NEED_PHONE, pedí los datos. Si HAS_EXISTING, preguntá cambiar o sumar. Nunca confirmes sin ok:true. No uses patientId de otro paciente.',
     parameters: {
       type: 'object',
       properties: {
@@ -77,8 +78,8 @@ const publicTools: FunctionDeclaration[] = [
         durationMinutes: { type: 'number' },
         reason: { type: 'string', description: 'Motivo: blanqueamiento, evaluación, etc.' },
         notes: { type: 'string' },
-        patientId: { type: 'number' },
-        fullName: { type: 'string' },
+        patientId: { type: 'number', description: 'Solo si viene de find_or_create_patient del mismo teléfono' },
+        fullName: { type: 'string', description: 'Nombre y apellido reales (obligatorio si es paciente nuevo o placeholder)' },
         firstName: { type: 'string' },
         lastName: { type: 'string' },
         phone: { type: 'string' },
@@ -97,7 +98,7 @@ const publicTools: FunctionDeclaration[] = [
           description: 'true = permite un turno extra además de los que ya tiene',
         },
       },
-      required: ['date', 'startTime'],
+      required: ['date', 'startTime', 'fullName'],
     },
   },
   {
@@ -220,7 +221,15 @@ export async function executeAgentTool(
   mode: AgentToolMode,
 ): Promise<unknown> {
   const str = (k: string) => (typeof args[k] === 'string' ? (args[k] as string) : undefined)
-  const num = (k: string) => (typeof args[k] === 'number' ? (args[k] as number) : undefined)
+  const num = (k: string) => {
+    const v = args[k]
+    if (typeof v === 'number' && Number.isFinite(v)) return v
+    if (typeof v === 'string' && v.trim() !== '') {
+      const n = Number(v)
+      return Number.isFinite(n) ? n : undefined
+    }
+    return undefined
+  }
 
   try {
     if (mode === 'public') {
@@ -237,11 +246,14 @@ export async function executeAgentTool(
             fullName: str('fullName'),
             firstName: str('firstName'),
             lastName: str('lastName'),
-            phone: str('phone'),
+            // En WhatsApp el teléfono del chat manda; no dejar que el modelo invente otro.
+            phone: ctx.contactPhone ? undefined : str('phone'),
             reason: str('reason'),
             contactPhone: ctx.contactPhone || undefined,
           })
+          if (!result.ok) return result
           return {
+            ok: true,
             created: result.created,
             patient: {
               id: result.patient.id,
@@ -259,11 +271,12 @@ export async function executeAgentTool(
             durationMinutes: num('durationMinutes'),
             reason: str('reason'),
             notes: str('notes'),
-            patientId: num('patientId'),
+            // patientId solo si no hay WA (en WA se resuelve por teléfono del chat).
+            patientId: ctx.contactPhone ? undefined : num('patientId'),
             fullName: str('fullName'),
             firstName: str('firstName'),
             lastName: str('lastName'),
-            phone: str('phone'),
+            phone: ctx.contactPhone ? undefined : str('phone'),
             contactPhone: ctx.contactPhone || undefined,
             mode: str('mode') as 'new' | 'reschedule' | 'additional' | undefined,
             replaceExisting: typeof args.replaceExisting === 'boolean' ? args.replaceExisting : undefined,

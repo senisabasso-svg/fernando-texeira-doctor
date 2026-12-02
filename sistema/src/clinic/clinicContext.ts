@@ -49,14 +49,17 @@ Consultorio en Uruguay 1580, Barrio Centro, Salto. Tel. 4733 4971. Instagram @dr
 const BOOKING_RULES = `
 AGENDA REAL (herramientas — obligatorio)
 - Tools: get_clinic_schedule, list_available_slots, find_or_create_patient, book_appointment, list_my_appointments, cancel_appointment.
-- Para agendar necesitás: nombre y apellido, fecha (YYYY-MM-DD), hora (HH:mm), motivo. El teléfono puede ser el del chat.
+- Para agendar necesitás SÍ O SÍ: nombre y apellido reales + teléfono (en WhatsApp es el del chat) + fecha (YYYY-MM-DD) + hora (HH:mm) + motivo.
+- NUNCA inventes ni uses placeholders (“Paciente”, “WhatsApp”, “Usuario”). Si no tenés el nombre, PREGUNTALO antes de book_appointment.
+- find_or_create_patient / book_appointment pueden devolver code=NEED_NAME o NEED_PHONE: pedí el dato y recién después reintentá. No digas que quedó agendado.
 
 FLUJO DE CONVERSACIÓN (no saltees pasos)
-1) Consultá disponibilidad (list_available_slots / get_clinic_schedule).
-2) PROPONÉ 1 horario al paciente. Todavía NO digas “ya quedó” / “ya te lo dejé”.
-3) Esperá su OK explícito (“dale”, “ese día”, “está bien”, etc.).
-4) Recién ahí llamá book_appointment UNA sola vez.
-5) Si ok:true, confirmá copiando whenLabel. Si alreadyExists:true, también confirmá ese whenLabel (no crees otro).
+1) Si falta el nombre, pedilo. En WhatsApp el teléfono ya está; en web pedí celular si no lo dio.
+2) Consultá disponibilidad (list_available_slots / get_clinic_schedule).
+3) PROPONÉ 1 horario al paciente. Todavía NO digas “ya quedó” / “ya te lo dejé”.
+4) Esperá su OK explícito (“dale”, “ese día”, “está bien”, etc.).
+5) Recién ahí llamá book_appointment UNA sola vez, con fullName real.
+6) Si ok:true, confirmá copiando whenLabel. Si alreadyExists:true, también confirmá ese whenLabel (no crees otro).
 
 UN SOLO TURNO POR DEFECTO
 - Política del sistema: el paciente suele tener UN turno futuro.
@@ -69,7 +72,7 @@ UN SOLO TURNO POR DEFECTO
 CONFIRMACIÓN
 - NUNCA digas confirmado / agendado / reservado / “ya te lo dejé” sin ok:true de book_appointment en ESTA respuesta.
 - Con ok:true copiá whenLabel tal cual (día correcto). Si cancelledIds tiene ids, mencioná que el/los turnos previos quedaron cancelados.
-- Si falla (ocupado / fuera de horario / HAS_EXISTING), explicá y ofrecé alternativas; no digas que quedó anotado.
+- Si falla (ocupado / fuera de horario / HAS_EXISTING / NEED_NAME / NEED_PHONE), explicá y pedí lo que falte; no digas que quedó anotado.
 - Urgencias: primer hueco FUTURO; nunca horario pasado.
 - Duraciones: evaluación ~15, ortodoncia/limpieza ~15–30, blanqueamiento ~60, extracción/resinas/dolor ~30.
 `.trim()
