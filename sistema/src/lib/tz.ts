@@ -1,10 +1,16 @@
 import { formatInTimeZone, fromZonedTime, toZonedTime } from 'date-fns-tz'
 import { addDays, addMinutes, startOfDay, startOfMonth, startOfWeek, endOfMonth, endOfWeek } from 'date-fns'
+import { es } from 'date-fns/locale'
 
 export const CLINIC_TZ = 'America/Montevideo'
 
 export function nowInClinic() {
   return toZonedTime(new Date(), CLINIC_TZ)
+}
+
+/** Fecha/hora legible en español (Salto). */
+export function formatClinicEs(date: Date, pattern: string) {
+  return formatInTimeZone(date, CLINIC_TZ, pattern, { locale: es })
 }
 
 export function clinicDayBounds(date: Date) {
@@ -55,4 +61,16 @@ export function clinicTimeInput(date: Date) {
 
 export function addClinicMinutes(date: Date, minutes: number) {
   return addMinutes(date, minutes)
+}
+
+/** Bloque de reloj para inyectar al modelo (evita inventar día de la semana). */
+export function clinicClockContext() {
+  const now = new Date()
+  return {
+    todayIso: clinicDateInput(now),
+    timeNow: clinicTimeInput(now),
+    todayLabel: formatClinicEs(now, "EEEE d 'de' MMMM 'de' yyyy"),
+    nowLabel: formatClinicEs(now, "EEEE d 'de' MMMM 'de' yyyy, HH:mm 'hs'"),
+    timezone: CLINIC_TZ,
+  }
 }

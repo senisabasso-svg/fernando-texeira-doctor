@@ -3,10 +3,12 @@ import { prisma } from '@/lib/prisma'
 import { getSettings, isWorkDay, parseTimeToMinutes, minutesToTime } from '@/lib/settings'
 import {
   CLINIC_TZ,
+  clinicClockContext,
   clinicDateInput,
   clinicDayBounds,
   combineClinicDateTime,
   formatClinic,
+  formatClinicEs,
   nowInClinic,
 } from '@/lib/tz'
 import { phoneSearchVariants, normalizeUyPhone } from '@/lib/phone'
@@ -223,9 +225,13 @@ export async function listAvailableSlots(input: {
 
   const workStart = parseTimeToMinutes(settings.workStartTime)
   const workEnd = parseTimeToMinutes(settings.workEndTime)
+  const clock = clinicClockContext()
+  const nowMinutes =
+    input.date === clock.todayIso ? parseTimeToMinutes(clock.timeNow) : -1
   const slots: Array<{ startTime: string; endTime: string }> = []
 
   for (let m = workStart; m + duration <= workEnd; m += 15) {
+    if (nowMinutes >= 0 && m <= nowMinutes) continue // no ofrecer horarios ya pasados hoy
     const startTime = minutesToTime(m)
     const endTime = minutesToTime(m + duration)
     const startsAt = combineClinicDateTime(input.date, startTime)
@@ -237,6 +243,7 @@ export async function listAvailableSlots(input: {
   return {
     ok: true as const,
     date: input.date,
+    dateLabel: formatClinicEs(combineClinicDateTime(input.date, '12:00'), "EEEE d 'de' MMMM 'de' yyyy"),
     doctorId: doctor.id,
     durationMinutes: duration,
     workHours: `${settings.workStartTime}–${settings.workEndTime}`,
@@ -297,6 +304,13 @@ export async function bookAppointment(input: {
   const endsAt = combineClinicDateTime(input.date, endTime)
   if (endsAt <= startsAt) {
     return { ok: false as const, error: 'La hora de fin debe ser posterior al inicio.' }
+  }
+
+  if (startsAt.getTime() < Date.now() - 60_000) {
+    return {
+      ok: false as const,
+      error: 'No se puede agendar en un horario que ya pasó. Pedí un hueco futuro con list_available_slots.',
+    }
   }
 
   if (!isWorkDay(settings.workDays, startsAt)) {
@@ -375,8 +389,12 @@ export async function bookAppointment(input: {
     startTime: input.startTime,
     endTime,
     status: created.status,
-    whenLabel: `${formatClinic(startsAt, "EEEE d 'de' MMMM")} a las ${formatClinic(startsAt, 'HH:mm')} hs`,
+    whenLabel: `${formatClinicEs(startsAt, "EEEE d 'de' MMMM 'de' yyyy")} a las ${formatClinic(startsAt, 'HH:mm')} hs`,
+    dateIso: input.date,
+    weekday: formatClinicEs(startsAt, 'EEEE'),
     address: settings.address || 'Uruguay 1580, Salto',
+    instruction:
+      'Al confirmar al paciente, copiá whenLabel tal cual. No cambies el nombre del día.',
   }
 }
 
@@ -547,6 +565,7 @@ export async function adminListDayAgenda(date: string) {
 export async function getClinicScheduleInfo() {
   const settings = await getSettings()
   const doctor = await defaultDoctorId()
+  const clock = clinicClockContext()
   return {
     clinicName: settings.clinicName,
     address: settings.address,
@@ -557,7 +576,10 @@ export async function getClinicScheduleInfo() {
     defaultSlotMinutes: settings.defaultSlotMinutes,
     doctorId: doctor.id,
     doctorName: doctor.name,
-    today: clinicDateInput(nowInClinic()),
+    today: clock.todayIso,
+    todayLabel: clock.todayLabel,
+    nowLabel: clock.nowLabel,
+    timeNow: clock.timeNow,
     timezone: CLINIC_TZ,
   }
 }

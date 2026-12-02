@@ -1,6 +1,7 @@
 import { buildUserPromptWithContext, systemPromptForChannel } from '@/clinic/clinicContext'
 import { retrieveKnowledgeContext } from '@/clinic/knowledgeStore'
 import { siteEnv } from '@/lib/site-env'
+import { clinicClockContext } from '@/lib/tz'
 import {
   type AgentToolMode,
   executeAgentTool,
@@ -187,7 +188,11 @@ export async function generateClinicReply(input: {
       ? 'Modo asistente interno del consultorio. Usá las herramientas para consultar datos reales.'
       : await retrieveKnowledgeContext(queryForKnowledge, channel === 'whatsapp' ? 'whatsapp' : 'web')
 
+  const clock = clinicClockContext()
   const metaLines = [
+    `AHORA EN SALTO (${clock.timezone}): ${clock.nowLabel}`,
+    `Fecha ISO de hoy: ${clock.todayIso} | Hora actual: ${clock.timeNow}`,
+    'Usá SOLO esta fecha/hora para “hoy/mañana”. No inventes el día de la semana.',
     input.contactPhone ? `Teléfono del contacto (WhatsApp): ${input.contactPhone}` : null,
     channel === 'admin' ? 'Sos el asistente interno del staff. Respondé con datos reales vía tools.' : null,
   ].filter(Boolean)
