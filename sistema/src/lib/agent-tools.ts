@@ -1,5 +1,6 @@
 import {
   adminCountAppointments,
+  adminGetClinicStats,
   adminGetPatientSummary,
   adminListDayAgenda,
   adminListPatientAppointments,
@@ -196,6 +197,12 @@ const adminTools: FunctionDeclaration[] = [
     description: 'Configuración de horarios del consultorio.',
     parameters: { type: 'object', properties: {} },
   },
+  {
+    name: 'get_clinic_stats',
+    description:
+      'Totales del sistema: pacientes registrados (padrón), con teléfono, turnos de hoy, turnos del año, cantidad de deudores y deuda total. Usala para “¿cuántos pacientes tenemos?” u otras métricas globales.',
+    parameters: { type: 'object', properties: {} },
+  },
 ]
 
 export function getToolDeclarations(mode: AgentToolMode): FunctionDeclaration[] {
@@ -319,6 +326,8 @@ export async function executeAgentTool(
         return await adminListDayAgenda(str('date') || '')
       case 'get_clinic_schedule':
         return await getClinicScheduleInfo()
+      case 'get_clinic_stats':
+        return await adminGetClinicStats()
       default:
         return { error: `Tool desconocida: ${name}` }
     }

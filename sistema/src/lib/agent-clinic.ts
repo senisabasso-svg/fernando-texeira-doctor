@@ -824,3 +824,82 @@ export async function getClinicScheduleInfo() {
     timezone: CLINIC_TZ,
   }
 }
+
+/**
+ * Totales del padrón / agenda para el asistente admin
+ * (ej. “¿cuántos pacientes tenemos registrados?”).
+ */
+export async function adminGetClinicStats() {
+  const clock = clinicClockContext()
+  const todayBounds = clinicDayBounds(combineClinicDateTime(clock.todayIso, '12:00'))
+  const year = Number(clock.todayIso.slice(0, 4))
+  const yearStart = combineClinicDateTime(`${year}-01-01`, '00:00')
+
+  const [
+    patientsTotal,
+    patientsWithPhone,
+    appointmentsToday,
+    appointmentsCancelledToday,
+    appointmentsYear,
+    debtRows,
+  ] = await Promise.all([
+    prisma.patient.count({ where: { deletedAt: null } }),
+    prisma.patient.count({
+      where: {
+        deletedAt: null,
+        OR: [{ phone: { not: null } }, { phoneLandline: { not: null } }],
+      },
+    }),
+    prisma.appointment.count({
+      where: {
+        deletedAt: null,
+        status: { not: AppointmentStatus.CANCELLED },
+        startsAt: { gte: todayBounds.start, lt: todayBounds.end },
+      },
+    }),
+    prisma.appointment.count({
+      where: {
+        deletedAt: null,
+        status: AppointmentStatus.CANCELLED,
+        startsAt: { gte: todayBounds.start, lt: todayBounds.end },
+      },
+    }),
+    prisma.appointment.count({
+      where: {
+        deletedAt: null,
+        status: { not: AppointmentStatus.CANCELLED },
+        startsAt: { gte: yearStart },
+      },
+    }),
+    prisma.$queryRaw<Array<{ debtors: bigint; debtTotal: unknown }>>`
+      SELECT COUNT(*)::bigint AS debtors,
+             COALESCE(SUM(balance), 0) AS "debtTotal"
+      FROM (
+        SELECT "patientId", SUM(total - "amountReceived") AS balance
+        FROM "Payment"
+        WHERE "deletedAt" IS NULL
+        GROUP BY "patientId"
+        HAVING SUM(total - "amountReceived") > 0
+      ) d
+    `,
+  ])
+
+  const debtors = Number(debtRows[0]?.debtors ?? 0)
+  const debtTotal = Number(debtRows[0]?.debtTotal ?? 0)
+
+  return {
+    ok: true as const,
+    asOf: clock.nowLabel,
+    today: clock.todayIso,
+    patientsRegistered: patientsTotal,
+    patientsWithPhone,
+    appointmentsToday,
+    appointmentsCancelledToday,
+    appointmentsThisYear: appointmentsYear,
+    year,
+    debtors,
+    debtTotal,
+    instruction:
+      'Usá patientsRegistered para “cuántos pacientes tenemos registrados/en el padrón”. No confundas con appointmentsToday (agenda del día).',
+  }
+}
