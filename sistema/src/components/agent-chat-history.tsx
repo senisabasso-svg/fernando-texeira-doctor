@@ -1,7 +1,10 @@
 'use client'
 
 import { useMemo, useState, useTransition } from 'react'
-import { listAgentChatLogsAction } from '@/app/actions/agent-chat-logs'
+import {
+  listAgentChatLogsAction,
+  type AgentChatContact,
+} from '@/app/actions/agent-chat-logs'
 
 const TOPICS = [
   { id: 'todos', label: 'Todos' },
@@ -42,9 +45,10 @@ type Props = {
     items: LogItem[]
     topicStats: Record<string, number>
   }
+  contacts: AgentChatContact[]
 }
 
-export function AgentChatHistory({ initial }: Props) {
+export function AgentChatHistory({ initial, contacts }: Props) {
   const [items, setItems] = useState(initial.items)
   const [total, setTotal] = useState(initial.total)
   const [topicStats, setTopicStats] = useState(initial.topicStats)
@@ -55,9 +59,12 @@ export function AgentChatHistory({ initial }: Props) {
   const [appliedQ, setAppliedQ] = useState('')
   const [phone, setPhone] = useState('')
   const [appliedPhone, setAppliedPhone] = useState('')
+  const [selectedContact, setSelectedContact] = useState('')
   const [topic, setTopic] = useState('todos')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
+
+  const contactOptions = useMemo(() => contacts, [contacts])
 
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / (initial.pageSize || 30))), [total, initial.pageSize])
 
@@ -164,6 +171,28 @@ export function AgentChatHistory({ initial }: Props) {
             ))}
           </select>
         </label>
+        <label className="block min-w-[220px] text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Contactos</span>
+          <select
+            className="w-full min-w-[220px] rounded-lg border border-slate-300 px-3 py-2"
+            value={selectedContact}
+            onChange={(e) => {
+              const value = e.target.value
+              setSelectedContact(value)
+              const nextPhone = value
+              setPhone(nextPhone)
+              setAppliedPhone(nextPhone)
+              reload({ page: 1, phone: nextPhone })
+            }}
+          >
+            <option value="">Todos los que contactaron</option>
+            {contactOptions.map((c) => (
+              <option key={c.sessionId} value={c.sessionId}>
+                {c.label} · {c.count} msg
+              </option>
+            ))}
+          </select>
+        </label>
         <label className="block min-w-[180px] text-sm">
           <span className="mb-1 block font-medium text-slate-700">Nº contacto</span>
           <input
@@ -171,7 +200,10 @@ export function AgentChatHistory({ initial }: Props) {
             value={phone}
             placeholder="096… o 598…"
             inputMode="tel"
-            onChange={(e) => setPhone(e.target.value)}
+            onChange={(e) => {
+              setPhone(e.target.value)
+              setSelectedContact('')
+            }}
             onKeyDown={(e) => {
               if (e.key === 'Enter') applySearch()
             }}
@@ -209,6 +241,7 @@ export function AgentChatHistory({ initial }: Props) {
             setAppliedQ('')
             setPhone('')
             setAppliedPhone('')
+            setSelectedContact('')
             setTopic('todos')
             reload({ page: 1, from: '', to: '', q: '', phone: '', topic: 'todos' })
           }}

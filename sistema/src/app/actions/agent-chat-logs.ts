@@ -147,3 +147,61 @@ export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
 
   return { total, page, pageSize, items, topicStats }
 }
+
+export type AgentChatContact = {
+  sessionId: string
+  label: string
+  channel: 'whatsapp' | 'web' | 'otro'
+  count: number
+  lastAt: string
+}
+
+function contactLabel(sessionId: string): { label: string; channel: AgentChatContact['channel'] } {
+  if (sessionId.startsWith('wa:')) {
+    const num = sessionId.slice(3)
+    return { label: `WhatsApp · ${num}`, channel: 'whatsapp' }
+  }
+  if (sessionId.startsWith('web:') || sessionId.startsWith('web-')) {
+    return { label: `Web · ${sessionId}`, channel: 'web' }
+  }
+  return { label: sessionId, channel: 'otro' }
+}
+
+/** Números / sesiones que ya escribieron al agente (para el selector del historial). */
+export async function listAgentChatContactsAction(limit = 200): Promise<AgentChatContact[]> {
+  await requireRole('ADMIN')
+
+  const rows = await prisma.chatLog.findMany({
+    where: { sessionId: { not: null } },
+    select: { sessionId: true, createdAt: true },
+    orderBy: { createdAt: 'desc' },
+    take: 5000,
+  })
+
+  const map = new Map<string, { count: number; lastAt: Date }>()
+  for (const row of rows) {
+    const id = row.sessionId?.trim()
+    if (!id) continue
+    const prev = map.get(id)
+    if (!prev) {
+      map.set(id, { count: 1, lastAt: row.createdAt })
+    } else {
+      prev.count += 1
+      if (row.createdAt > prev.lastAt) prev.lastAt = row.createdAt
+    }
+  }
+
+  return [...map.entries()]
+    .map(([sessionId, meta]) => {
+      const { label, channel } = contactLabel(sessionId)
+      return {
+        sessionId,
+        label,
+        channel,
+        count: meta.count,
+        lastAt: meta.lastAt.toISOString(),
+      }
+    })
+    .sort((a, b) => b.lastAt.localeCompare(a.lastAt))
+    .slice(0, Math.max(1, Math.min(500, limit)))
+}
