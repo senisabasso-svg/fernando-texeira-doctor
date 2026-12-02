@@ -2,6 +2,7 @@ import {
   adminCountAppointments,
   adminGetPatientSummary,
   adminListDayAgenda,
+  adminListPatientAppointments,
   bookAppointment,
   cancelAppointmentForPhone,
   findOrCreatePatient,
@@ -147,17 +148,35 @@ const adminTools: FunctionDeclaration[] = [
   },
   {
     name: 'count_appointments',
-    description: 'Cuenta turnos en un rango (opcionalmente de un paciente).',
+    description:
+      'Cuenta turnos en un rango o año (ej. cuántos turnos tuvo un paciente este año). Pasá patientId y year o from/to.',
     parameters: {
       type: 'object',
       properties: {
         from: { type: 'string', description: 'YYYY-MM-DD' },
         to: { type: 'string', description: 'YYYY-MM-DD' },
+        year: { type: 'number', description: 'Año calendario, ej. 2026' },
         patientId: { type: 'number' },
         status: {
           type: 'string',
           enum: ['SCHEDULED', 'CONFIRMED', 'ATTENDED', 'NO_SHOW', 'CANCELLED'],
         },
+      },
+    },
+  },
+  {
+    name: 'list_patient_appointments',
+    description:
+      'Lista turnos de un paciente (por patientId o query nombre/tel). Ideal para “qué fecha tenía turno X” o historial del año. Si hay varios matches, pedí aclaración.',
+    parameters: {
+      type: 'object',
+      properties: {
+        patientId: { type: 'number' },
+        query: { type: 'string', description: 'Nombre, cédula o teléfono' },
+        from: { type: 'string', description: 'YYYY-MM-DD' },
+        to: { type: 'string', description: 'YYYY-MM-DD' },
+        year: { type: 'number' },
+        includeCancelled: { type: 'boolean' },
       },
     },
   },
@@ -276,6 +295,7 @@ export async function executeAgentTool(
         return await adminCountAppointments({
           from: str('from'),
           to: str('to'),
+          year: num('year'),
           patientId: num('patientId'),
           status: str('status') as
             | 'SCHEDULED'
@@ -284,6 +304,16 @@ export async function executeAgentTool(
             | 'NO_SHOW'
             | 'CANCELLED'
             | undefined,
+        })
+      case 'list_patient_appointments':
+        return await adminListPatientAppointments({
+          patientId: num('patientId'),
+          query: str('query'),
+          from: str('from'),
+          to: str('to'),
+          year: num('year'),
+          includeCancelled:
+            typeof args.includeCancelled === 'boolean' ? args.includeCancelled : undefined,
         })
       case 'list_day_agenda':
         return await adminListDayAgenda(str('date') || '')

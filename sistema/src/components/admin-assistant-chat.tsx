@@ -43,8 +43,8 @@ export function AdminAssistantChat() {
       <div className="flex-1 space-y-3 overflow-y-auto p-4">
         {messages.length === 0 && (
           <p className="text-sm text-slate-500">
-            Preguntá cosas como: “historial del paciente Diego”, “¿cuántas consultas hubo hoy?”,
-            “agenda del 2 de diciembre”.
+            Preguntá cosas como: “Diego Senisa qué fecha tiene turno”, “cuántos turnos tuvo Senisa
+            este año”, “agenda de hoy”.
           </p>
         )}
         {messages.map((m, i) => (

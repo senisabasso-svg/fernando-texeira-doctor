@@ -647,20 +647,130 @@ export async function adminCountAppointments(input: {
   to?: string
   patientId?: number
   status?: AppointmentStatus
+  year?: number
 }) {
   const where: Prisma.AppointmentWhereInput = { deletedAt: null }
   if (input.patientId) where.patientId = input.patientId
   if (input.status) where.status = input.status
-  if (input.from || input.to) {
+
+  let from = input.from
+  let to = input.to
+  if (input.year && !from && !to) {
+    from = `${input.year}-01-01`
+    to = `${input.year}-12-31`
+  }
+
+  if (from || to) {
     where.startsAt = {}
-    if (input.from) where.startsAt.gte = combineClinicDateTime(input.from, '00:00')
-    if (input.to) {
-      const end = clinicDayBounds(combineClinicDateTime(input.to, '12:00')).end
+    if (from) where.startsAt.gte = combineClinicDateTime(from, '00:00')
+    if (to) {
+      const end = clinicDayBounds(combineClinicDateTime(to, '12:00')).end
       where.startsAt.lte = end
     }
   }
   const total = await prisma.appointment.count({ where })
-  return { total, timezone: CLINIC_TZ, filter: input }
+  const attended = await prisma.appointment.count({
+    where: { ...where, status: AppointmentStatus.ATTENDED },
+  })
+  return {
+    total,
+    attended,
+    timezone: CLINIC_TZ,
+    filter: { ...input, from, to },
+  }
+}
+
+/** Lista turnos de un paciente (por id o búsqueda de nombre) en un rango/año. */
+export async function adminListPatientAppointments(input: {
+  patientId?: number
+  query?: string
+  from?: string
+  to?: string
+  year?: number
+  includeCancelled?: boolean
+  take?: number
+}) {
+  let patientId = input.patientId
+  let matches: Array<{ id: number; name: string; phone: string | null }> = []
+
+  if (!patientId && input.query?.trim()) {
+    const found = await searchPatientsForAgent(input.query.trim(), 8)
+    matches = found.map((p) => ({
+      id: p.id,
+      name: patientFullName(p),
+      phone: p.phone,
+    }))
+    if (found.length === 1) patientId = found[0]!.id
+    if (found.length > 1) {
+      return {
+        ok: false as const,
+        code: 'AMBIGUOUS_PATIENT',
+        message: 'Hay varios pacientes. Pedí aclaración o usá patientId.',
+        matches,
+      }
+    }
+    if (!found.length) {
+      return { ok: false as const, error: 'No encontré ese paciente.' }
+    }
+  }
+
+  if (!patientId) {
+    return { ok: false as const, error: 'Indicá patientId o query (nombre/teléfono).' }
+  }
+
+  const patient = await prisma.patient.findFirst({
+    where: { id: patientId, deletedAt: null },
+    select: { id: true, firstName: true, lastName: true, phone: true },
+  })
+  if (!patient) return { ok: false as const, error: 'Paciente no encontrado.' }
+
+  let from = input.from
+  let to = input.to
+  if (input.year && !from && !to) {
+    from = `${input.year}-01-01`
+    to = `${input.year}-12-31`
+  }
+
+  const where: Prisma.AppointmentWhereInput = {
+    patientId,
+    deletedAt: null,
+  }
+  if (!input.includeCancelled) {
+    where.status = { not: AppointmentStatus.CANCELLED }
+  }
+  if (from || to) {
+    where.startsAt = {}
+    if (from) where.startsAt.gte = combineClinicDateTime(from, '00:00')
+    if (to) {
+      where.startsAt.lte = clinicDayBounds(combineClinicDateTime(to, '12:00')).end
+    }
+  }
+
+  const rows = await prisma.appointment.findMany({
+    where,
+    orderBy: { startsAt: 'desc' },
+    take: Math.min(input.take ?? 40, 80),
+  })
+
+  return {
+    ok: true as const,
+    patient: {
+      id: patient.id,
+      name: patientFullName(patient),
+      phone: patient.phone,
+    },
+    total: rows.length,
+    range: { from: from ?? null, to: to ?? null, year: input.year ?? null },
+    appointments: rows.map((a) => ({
+      id: a.id,
+      date: formatClinic(a.startsAt, 'yyyy-MM-dd'),
+      whenLabel: `${formatClinicEs(a.startsAt, "EEEE d 'de' MMMM 'de' yyyy")} a las ${formatClinic(a.startsAt, 'HH:mm')} hs`,
+      startTime: formatClinic(a.startsAt, 'HH:mm'),
+      endTime: formatClinic(a.endsAt, 'HH:mm'),
+      status: a.status,
+      title: a.title,
+    })),
+  }
 }
 
 export async function adminListDayAgenda(date: string) {

@@ -79,12 +79,14 @@ export function systemPromptForChannel(
 ): string {
   if (channel === 'admin') {
     return [
-      'Sos el asistente interno del consultorio odontológico (panel del staff).',
+      'Sos el asistente interno del consultorio odontológico (chat del panel admin).',
       'Respondé en español rioplatense, breve y preciso.',
-      'Usá siempre las tools (search_patients, get_patient_summary, count_appointments, list_day_agenda) para datos reales.',
-      'No inventes historiales, saldos, turnos ni días de la semana. Si la tool no encuentra datos, decilo.',
-      'Para fechas usá AHORA EN SALTO y los labels que devuelven las tools.',
-      'No inventes precios ni diagnósticos clínicos.',
+      'Tools: search_patients, get_patient_summary, list_patient_appointments, count_appointments, list_day_agenda, get_clinic_schedule.',
+      'Flujo típico: search_patients → list_patient_appointments o count_appointments (con year/from/to).',
+      'Ejemplos: “qué fecha de turno tiene Diego”, “cuántos turnos tuvo Senisa este año”.',
+      'Si list_patient_appointments devuelve AMBIGUOUS_PATIENT, pedí cuál de los matches.',
+      'Respondé con fechas concretas (whenLabel/date). No inventes datos.',
+      'Usá AHORA EN SALTO para “este año/hoy”. No inventes precios ni diagnósticos.',
     ].join('\n')
   }
 

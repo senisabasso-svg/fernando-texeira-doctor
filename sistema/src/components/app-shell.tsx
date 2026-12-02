@@ -9,6 +9,7 @@ import { ChevronDown, Menu, Search, UserRound } from 'lucide-react'
 import type { Role } from '@prisma/client'
 import { filterNavForRole } from '@/lib/nav'
 import { ROLE_LABELS } from '@/lib/roles'
+import { AdminAssistantFab } from '@/components/admin-assistant-fab'
 
 type Props = {
   user: { name: string; email: string; role: Role }
@@ -188,6 +189,8 @@ export function AppShell({ user, children }: Props) {
 
         <main className="flex-1 px-4 py-6 sm:px-6">{children}</main>
       </div>
+
+      {user.role === 'ADMIN' && <AdminAssistantFab />}
     </div>
   )
 }
