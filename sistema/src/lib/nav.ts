@@ -74,8 +74,19 @@ export const NAV_GROUPS: NavGroup[] = [
   },
   {
     label: 'Informes',
-    visible: (role) => canAccessReports(role),
-    items: [{ label: 'Informe financiero', href: '/informes/financiero' }],
+    visible: (role) => canAccessReports(role) || canAccessClinical(role),
+    items: [
+      {
+        label: 'Informe financiero',
+        href: '/informes/financiero',
+        roles: ['ADMIN', 'ACCOUNTANT'],
+      },
+      {
+        label: 'Informe de pacientes',
+        href: '/informes/pacientes',
+        roles: ['ADMIN', 'ACCOUNTANT', 'DOCTOR', 'ASSISTANT'],
+      },
+    ],
   },
   {
     label: 'Administración',
@@ -102,6 +113,10 @@ export function pathAllowedForRole(pathname: string, role: Role): boolean {
   }
   if (pathname.startsWith('/usuarios') || pathname.startsWith('/configuracion')) {
     return canAccessUsers(role) || canAccessSettings(role)
+  }
+  if (pathname.startsWith('/informes/financiero')) return canAccessReports(role)
+  if (pathname.startsWith('/informes/pacientes')) {
+    return role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'DOCTOR' || role === 'ASSISTANT'
   }
   if (pathname.startsWith('/informes')) return canAccessReports(role)
   if (

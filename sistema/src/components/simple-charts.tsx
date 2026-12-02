@@ -1,3 +1,58 @@
+/** Barras horizontales genéricas (rankings de pacientes, etc.). */
+export function HorizontalBarChart({
+  title,
+  points,
+  color = '#0f766e',
+  formatValue,
+  emptyLabel = 'Sin datos',
+}: {
+  title: string
+  points: Array<{ label: string; value: number; href?: string }>
+  color?: string
+  formatValue?: (n: number) => string
+  emptyLabel?: string
+}) {
+  const max = Math.max(1, ...points.map((p) => p.value))
+  const fmt = formatValue ?? ((n: number) => String(n))
+
+  return (
+    <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+      <h3 className="mb-4 text-sm font-semibold text-slate-900">{title}</h3>
+      {points.length === 0 ? (
+        <p className="py-8 text-center text-sm text-slate-500">{emptyLabel}</p>
+      ) : (
+        <ul className="space-y-3">
+          {points.map((p, i) => (
+            <li key={`${p.label}-${i}`}>
+              <div className="mb-1 flex items-baseline justify-between gap-2 text-xs">
+                {p.href ? (
+                  <a href={p.href} className="truncate font-medium text-slate-800 hover:text-teal-700">
+                    {i + 1}. {p.label}
+                  </a>
+                ) : (
+                  <span className="truncate font-medium text-slate-800">
+                    {i + 1}. {p.label}
+                  </span>
+                )}
+                <span className="shrink-0 tabular-nums text-slate-600">{fmt(p.value)}</span>
+              </div>
+              <div className="h-2.5 overflow-hidden rounded-full bg-slate-100">
+                <div
+                  className="h-full rounded-full transition-all"
+                  style={{
+                    width: `${Math.max(4, (p.value / max) * 100)}%`,
+                    backgroundColor: color,
+                  }}
+                />
+              </div>
+            </li>
+          ))}
+        </ul>
+      )}
+    </div>
+  )
+}
+
 export function BarCompareChart({
   points,
 }: {

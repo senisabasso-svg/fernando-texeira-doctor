@@ -16,6 +16,11 @@ export function canAccessReports(role: Role) {
   return role === 'ADMIN' || role === 'ACCOUNTANT'
 }
 
+/** Informes clínicos de pacientes (rankings de turnos/deuda). */
+export function canAccessPatientReports(role: Role) {
+  return role === 'ADMIN' || role === 'ACCOUNTANT' || role === 'DOCTOR' || role === 'ASSISTANT'
+}
+
 export function canAccessSettings(role: Role) {
   return role === 'ADMIN'
 }
