@@ -21,12 +21,9 @@ export async function POST(req: Request) {
   if (!session?.user?.id) {
     return Response.json({ error: 'No autenticado' }, { status: 401 })
   }
-  // Chatbox flotante + /asistente: staff clínico (admin/doctor/asistente).
-  if (
-    !canAccessClinical(session.user.role) ||
-    session.user.role === 'LAB' ||
-    session.user.role === 'ACCOUNTANT'
-  ) {
+  // Chatbox flotante + /asistente: admin / doctor / asistente.
+  const role = session.user.role
+  if (role !== 'ADMIN' && role !== 'DOCTOR' && role !== 'ASSISTANT') {
     return Response.json({ error: 'Sin permiso' }, { status: 403 })
   }
 
