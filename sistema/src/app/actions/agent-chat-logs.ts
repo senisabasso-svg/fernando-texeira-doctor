@@ -3,6 +3,7 @@
 import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { requireRole } from '@/lib/auth-guards'
+import { digitsOnly, phoneSearchVariants } from '@/lib/phone'
 
 const TOPICS = {
   turnos: ['turno', 'agenda', 'cita', 'reserv', 'horario de atención'],
@@ -30,9 +31,48 @@ export type ChatLogFilters = {
   page?: number
   pageSize?: number
   q?: string
+  phone?: string
   topic?: string
   from?: string
   to?: string
+}
+
+function phoneSessionWhere(phoneRaw: string): Prisma.ChatLogWhereInput | null {
+  const raw = phoneRaw.trim()
+  if (!raw) return null
+
+  const variants = new Set<string>()
+  variants.add(raw)
+  variants.add(raw.toLowerCase())
+
+  const digits = digitsOnly(raw)
+  if (digits) {
+    variants.add(digits)
+    variants.add(`wa:${digits}`)
+    for (const v of phoneSearchVariants(raw)) {
+      variants.add(v)
+      variants.add(`wa:${v}`)
+      const noPlus = v.replace(/^\+/, '')
+      variants.add(noPlus)
+      variants.add(`wa:${noPlus}`)
+    }
+  }
+
+  // También si pegaron "wa:598..."
+  if (raw.toLowerCase().startsWith('wa:')) {
+    const rest = raw.slice(3)
+    variants.add(rest)
+    for (const v of phoneSearchVariants(rest)) {
+      variants.add(v)
+      variants.add(`wa:${v}`)
+    }
+  }
+
+  return {
+    OR: [...variants]
+      .filter(Boolean)
+      .map((v) => ({ sessionId: { contains: v, mode: 'insensitive' as const } })),
+  }
 }
 
 export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
@@ -42,6 +82,7 @@ export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
   const pageSize = Math.min(100, Math.max(1, filters.pageSize ?? 30))
   const skip = (page - 1) * pageSize
   const q = (filters.q ?? '').trim()
+  const phone = (filters.phone ?? '').trim()
   const topic = (filters.topic ?? 'todos').trim()
   const from = (filters.from ?? '').trim()
   const to = (filters.to ?? '').trim()
@@ -65,6 +106,8 @@ export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
       ],
     })
   }
+  const phoneWhere = phoneSessionWhere(phone)
+  if (phoneWhere) and.push(phoneWhere)
   const tw = topicWhere(topic)
   if (tw) and.push(tw)
   const finalWhere = and.length ? where : {}

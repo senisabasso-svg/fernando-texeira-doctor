@@ -53,18 +53,28 @@ export function AgentChatHistory({ initial }: Props) {
   const [to, setTo] = useState('')
   const [q, setQ] = useState('')
   const [appliedQ, setAppliedQ] = useState('')
+  const [phone, setPhone] = useState('')
+  const [appliedPhone, setAppliedPhone] = useState('')
   const [topic, setTopic] = useState('todos')
   const [error, setError] = useState<string | null>(null)
   const [pending, startTransition] = useTransition()
 
   const pageCount = useMemo(() => Math.max(1, Math.ceil(total / (initial.pageSize || 30))), [total, initial.pageSize])
 
-  function reload(next: { page?: number; topic?: string; from?: string; to?: string; q?: string }) {
+  function reload(next: {
+    page?: number
+    topic?: string
+    from?: string
+    to?: string
+    q?: string
+    phone?: string
+  }) {
     const p = next.page ?? page
     const t = next.topic ?? topic
     const f = next.from ?? from
     const tt = next.to ?? to
     const qq = next.q ?? appliedQ
+    const ph = next.phone ?? appliedPhone
     startTransition(async () => {
       setError(null)
       try {
@@ -75,6 +85,7 @@ export function AgentChatHistory({ initial }: Props) {
           from: f || undefined,
           to: tt || undefined,
           q: qq || undefined,
+          phone: ph || undefined,
         })
         setItems(data.items)
         setTotal(data.total)
@@ -84,6 +95,12 @@ export function AgentChatHistory({ initial }: Props) {
         setError(err instanceof Error ? err.message : 'Error al cargar historial')
       }
     })
+  }
+
+  function applySearch() {
+    setAppliedQ(q)
+    setAppliedPhone(phone)
+    reload({ page: 1, q, phone })
   }
 
   return (
@@ -147,8 +164,21 @@ export function AgentChatHistory({ initial }: Props) {
             ))}
           </select>
         </label>
+        <label className="block min-w-[180px] text-sm">
+          <span className="mb-1 block font-medium text-slate-700">Nº contacto</span>
+          <input
+            className="w-full rounded-lg border border-slate-300 px-3 py-2"
+            value={phone}
+            placeholder="096… o 598…"
+            inputMode="tel"
+            onChange={(e) => setPhone(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === 'Enter') applySearch()
+            }}
+          />
+        </label>
         <label className="block min-w-[220px] flex-1 text-sm">
-          <span className="mb-1 block font-medium text-slate-700">Buscar</span>
+          <span className="mb-1 block font-medium text-slate-700">Buscar texto</span>
           <div className="flex gap-2">
             <input
               className="w-full rounded-lg border border-slate-300 px-3 py-2"
@@ -156,19 +186,13 @@ export function AgentChatHistory({ initial }: Props) {
               placeholder="Ej: evaluación, brackets…"
               onChange={(e) => setQ(e.target.value)}
               onKeyDown={(e) => {
-                if (e.key === 'Enter') {
-                  setAppliedQ(q)
-                  reload({ page: 1, q })
-                }
+                if (e.key === 'Enter') applySearch()
               }}
             />
             <button
               type="button"
               disabled={pending}
-              onClick={() => {
-                setAppliedQ(q)
-                reload({ page: 1, q })
-              }}
+              onClick={applySearch}
               className="rounded-lg bg-slate-900 px-3 py-2 text-sm font-semibold text-white disabled:opacity-60"
             >
               Buscar
@@ -183,8 +207,10 @@ export function AgentChatHistory({ initial }: Props) {
             setTo('')
             setQ('')
             setAppliedQ('')
+            setPhone('')
+            setAppliedPhone('')
             setTopic('todos')
-            reload({ page: 1, from: '', to: '', q: '', topic: 'todos' })
+            reload({ page: 1, from: '', to: '', q: '', phone: '', topic: 'todos' })
           }}
         >
           Limpiar
