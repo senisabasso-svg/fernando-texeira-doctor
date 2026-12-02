@@ -1,6 +1,5 @@
 import { z } from 'zod'
 import { auth } from '@/lib/auth'
-import { canAccessClinical } from '@/lib/roles'
 import { DEV_ERROR, generateClinicReply, hasGeminiKey } from '@/lib/gemini'
 
 const bodySchema = z.object({
