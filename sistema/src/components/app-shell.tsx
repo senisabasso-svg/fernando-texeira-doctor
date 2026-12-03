@@ -97,7 +97,7 @@ export function AppShell({ user, children }: Props) {
   }
 
   return (
-    <div className="flex min-h-dvh bg-slate-100 text-slate-900">
+    <div className="flex min-h-dvh overflow-x-hidden bg-slate-100 text-slate-900">
       {mobileOpen && (
         <button
           type="button"
@@ -257,7 +257,9 @@ export function AppShell({ user, children }: Props) {
           </div>
         </header>
 
-        <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</main>
+        <main className="min-w-0 flex-1 overflow-x-hidden px-3 py-4 sm:px-6 sm:py-6">
+          {children}
+        </main>
       </div>
 
       <DevNoticeModal />

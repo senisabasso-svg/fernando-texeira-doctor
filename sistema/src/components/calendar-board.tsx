@@ -1,6 +1,12 @@
 'use client'
 
-import { useMemo, useState, useTransition, type CSSProperties } from 'react'
+import {
+  useMemo,
+  useState,
+  useTransition,
+  type CSSProperties,
+  type DragEvent,
+} from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   addDays,
@@ -57,7 +63,8 @@ type Props = {
 }
 
 function eventClasses(a: CalendarAppointment) {
-  const base = 'rounded px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight shadow-sm'
+  const base =
+    'block w-full min-w-0 overflow-hidden rounded px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight shadow-sm'
   if (a.status === 'CANCELLED') return `${base} opacity-50 line-through`
   if (a.status === 'NO_SHOW') return `${base} border border-dashed border-slate-700`
   return base
@@ -71,15 +78,59 @@ function eventStyle(a: CalendarAppointment): CSSProperties {
   }
 }
 
-function eventLabel(a: CalendarAppointment) {
-  const start = new Date(a.startsAt)
-  const time = start.toLocaleTimeString('en-GB', {
+function eventTime(a: CalendarAppointment) {
+  return new Date(a.startsAt).toLocaleTimeString('en-GB', {
     timeZone: 'America/Montevideo',
     hour: '2-digit',
     minute: '2-digit',
     hour12: false,
   })
+}
+
+function eventLabel(a: CalendarAppointment, compact = false) {
+  const time = eventTime(a)
+  if (compact) {
+    // Mes / celdas angostas: evitar que el texto ensanche el grid
+    return `${time} ${a.patient.lastName}`
+  }
   return `${time} ${a.patient.lastName}, ${a.patient.firstName}${a.category ? ` · ${a.category.name}` : ''}`
+}
+
+function EventChip({
+  a,
+  compactLabel = false,
+  onOpen,
+  onDragStart,
+}: {
+  a: CalendarAppointment
+  compactLabel?: boolean
+  onOpen: () => void
+  onDragStart: (e: DragEvent) => void
+}) {
+  return (
+    <div
+      role="button"
+      tabIndex={0}
+      draggable
+      onDragStart={onDragStart}
+      onClick={(e) => {
+        e.stopPropagation()
+        onOpen()
+      }}
+      onKeyDown={(e) => {
+        if (e.key === 'Enter') onOpen()
+      }}
+      className={eventClasses(a)}
+      style={eventStyle(a)}
+      title={eventLabel(a)}
+    >
+      <span className="flex min-w-0 items-center gap-1">
+        {a.status === 'ATTENDED' && <Check className="h-3 w-3 shrink-0 opacity-90" />}
+        {a.isImportant && <span className="shrink-0">★</span>}
+        <span className="min-w-0 truncate">{eventLabel(a, compactLabel)}</span>
+      </span>
+    </div>
+  )
 }
 
 export function CalendarBoard({
@@ -271,9 +322,15 @@ export function CalendarBoard({
         : `${format(weekDays[0], 'd MMM', { locale: es })} – ${format(weekDays[6], 'd MMM yyyy', { locale: es })}`
 
   return (
-    <div className={compact ? '' : 'rounded-2xl border border-slate-200 bg-white shadow-sm'}>
+    <div
+      className={
+        compact
+          ? 'min-w-0 max-w-full overflow-hidden'
+          : 'min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm'
+      }
+    >
       <div className="flex flex-col gap-3 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex min-w-0 flex-wrap items-center gap-2">
           <button
             type="button"
             onClick={() => navigate(-1)}
@@ -297,7 +354,9 @@ export function CalendarBoard({
           >
             Hoy
           </button>
-          <h2 className="ml-1 text-base font-semibold capitalize text-slate-900">{title}</h2>
+          <h2 className="ml-1 min-w-0 truncate text-base font-semibold capitalize text-slate-900">
+            {title}
+          </h2>
           {pending && <span className="text-xs text-slate-400">Actualizando…</span>}
         </div>
 
@@ -380,52 +439,43 @@ export function CalendarBoard({
         </div>
       )}
 
-      <div className="p-3">
+      <div className="min-w-0 p-2 sm:p-3">
         {view === 'month' && (
-          <div className="grid grid-cols-7 gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200">
+          <div
+            className="grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200"
+            style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}
+          >
             {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => (
-              <div key={d} className="bg-slate-50 px-2 py-2 text-center text-xs font-semibold text-slate-500">
+              <div
+                key={d}
+                className="min-w-0 bg-slate-50 px-0.5 py-2 text-center text-[10px] font-semibold text-slate-500 sm:px-2 sm:text-xs"
+              >
                 {d}
               </div>
             ))}
             {monthDays.map((day) => {
               const items = dayAppointments(day)
-              const visible = items.slice(0, 3)
+              const visible = items.slice(0, compact ? 2 : 3)
               const extra = items.length - visible.length
               return (
                 <button
                   key={day.toISOString()}
                   type="button"
                   onClick={() => openNew(day)}
-                  className={`min-h-28 bg-white p-1.5 text-left hover:bg-teal-50/40 ${
+                  className={`min-h-24 min-w-0 overflow-hidden bg-white p-1 text-left hover:bg-teal-50/40 sm:min-h-28 sm:p-1.5 ${
                     !isSameMonth(day, cursor) ? 'bg-slate-50 text-slate-400' : ''
                   }`}
                 >
                   <div className="mb-1 text-xs font-semibold">{format(day, 'd')}</div>
-                  <div className="space-y-0.5">
+                  <div className="min-w-0 space-y-0.5">
                     {visible.map((a) => (
-                      <div
+                      <EventChip
                         key={a.id}
-                        role="button"
-                        tabIndex={0}
-                        draggable
+                        a={a}
+                        compactLabel
+                        onOpen={() => setDialog({ mode: 'edit', appointment: a })}
                         onDragStart={(e) => onDragStart(e, a)}
-                        onClick={(e) => {
-                          e.stopPropagation()
-                          setDialog({ mode: 'edit', appointment: a })
-                        }}
-                        onKeyDown={(e) => {
-                          if (e.key === 'Enter') setDialog({ mode: 'edit', appointment: a })
-                        }}
-                        className={eventClasses(a)}
-                        style={eventStyle(a)}
-                      >
-                        <span className="inline-flex items-center gap-1">
-                          {a.status === 'ATTENDED' && <Check className="h-3 w-3 shrink-0 opacity-90" />}
-                          {a.isImportant && <span className="shrink-0">★</span>}
-                          <span className="truncate">{eventLabel(a)}</span>
-                        </span>
-                      </div>
+                      />
                     ))}
                     {extra > 0 && (
                       <button
@@ -447,7 +497,7 @@ export function CalendarBoard({
         )}
 
         {(view === 'week' || view === 'day') && (
-          <div className="overflow-x-auto">
+          <div className="max-w-full overflow-x-auto">
             <div
               className="grid min-w-[720px]"
               style={{
@@ -487,31 +537,18 @@ export function CalendarBoard({
                     return (
                       <div
                         key={`${day.toISOString()}-${time}`}
-                        className="min-h-14 border-l border-t border-slate-100 p-0.5 hover:bg-teal-50/50"
+                        className="min-h-14 min-w-0 overflow-hidden border-l border-t border-slate-100 p-0.5 hover:bg-teal-50/50"
                         onClick={() => openNew(day, time)}
                         onDragOver={(e) => e.preventDefault()}
                         onDrop={(e) => onDropSlot(e, day, time)}
                       >
                         {startsHere.map((a) => (
-                          <div
+                          <EventChip
                             key={a.id}
-                            role="button"
-                            tabIndex={0}
-                            draggable
+                            a={a}
+                            onOpen={() => setDialog({ mode: 'edit', appointment: a })}
                             onDragStart={(e) => onDragStart(e, a)}
-                            onClick={(e) => {
-                              e.stopPropagation()
-                              setDialog({ mode: 'edit', appointment: a })
-                            }}
-                            className={eventClasses(a)}
-                            style={eventStyle(a)}
-                          >
-                            <span className="inline-flex items-center gap-1">
-                              {a.status === 'ATTENDED' && <Check className="h-3 w-3 shrink-0 opacity-90" />}
-                              {a.isImportant && <span className="shrink-0">★</span>}
-                              <span className="truncate">{eventLabel(a)}</span>
-                            </span>
-                          </div>
+                          />
                         ))}
                       </div>
                     )

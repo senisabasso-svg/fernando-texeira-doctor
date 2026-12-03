@@ -98,7 +98,7 @@ export default async function HomePage({
   const monthPaid = toNumber(paidThisMonth._sum.amountReceived)
 
   return (
-    <div>
+    <div className="min-w-0 max-w-full">
       <PageHeader
         title="Inicio"
         description={`Hola ${session.user.name} · ${ROLE_LABELS[session.user.role]}`}
