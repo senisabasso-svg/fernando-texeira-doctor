@@ -64,7 +64,7 @@ type Props = {
 
 function eventClasses(a: CalendarAppointment) {
   const base =
-    'block w-full min-w-0 overflow-hidden rounded px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight shadow-sm'
+    'block w-full min-w-0 cursor-pointer overflow-hidden rounded border-0 px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight shadow-sm'
   if (a.status === 'CANCELLED') return `${base} opacity-50 line-through`
   if (a.status === 'NO_SHOW') return `${base} border border-dashed border-slate-700`
   return base
@@ -108,17 +108,13 @@ function EventChip({
   onDragStart: (e: DragEvent) => void
 }) {
   return (
-    <div
-      role="button"
-      tabIndex={0}
+    <button
+      type="button"
       draggable
       onDragStart={onDragStart}
       onClick={(e) => {
         e.stopPropagation()
         onOpen()
-      }}
-      onKeyDown={(e) => {
-        if (e.key === 'Enter') onOpen()
       }}
       className={eventClasses(a)}
       style={eventStyle(a)}
@@ -129,7 +125,7 @@ function EventChip({
         {a.isImportant && <span className="shrink-0">★</span>}
         <span className="min-w-0 truncate">{eventLabel(a, compactLabel)}</span>
       </span>
-    </div>
+    </button>
   )
 }
 
@@ -325,8 +321,8 @@ export function CalendarBoard({
     <div
       className={
         compact
-          ? 'min-w-0 max-w-full overflow-hidden'
-          : 'min-w-0 max-w-full overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm'
+          ? 'min-w-0 w-full max-w-full'
+          : 'min-w-0 w-full max-w-full rounded-2xl border border-slate-200 bg-white shadow-sm'
       }
     >
       <div className="flex flex-col gap-3 border-b border-slate-200 p-3 sm:flex-row sm:items-center sm:justify-between">
@@ -442,8 +438,11 @@ export function CalendarBoard({
       <div className="min-w-0 p-2 sm:p-3">
         {view === 'month' && (
           <div
-            className="grid gap-px overflow-hidden rounded-xl border border-slate-200 bg-slate-200"
-            style={{ gridTemplateColumns: 'repeat(7, minmax(0, 1fr))' }}
+            className="grid w-full gap-px rounded-xl border border-slate-200 bg-slate-200"
+            style={{
+              gridTemplateColumns: 'repeat(7, minmax(0, 1fr))',
+              gridAutoRows: 'minmax(5.5rem, auto)',
+            }}
           >
             {['Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb', 'Dom'].map((d) => (
               <div
@@ -458,16 +457,25 @@ export function CalendarBoard({
               const visible = items.slice(0, compact ? 2 : 3)
               const extra = items.length - visible.length
               return (
-                <button
+                // Importante: NO usar <button> acá. Si anidás botones (chips / "+más"),
+                // el browser repara el HTML y la grilla se desarma al scrollear.
+                <div
                   key={day.toISOString()}
-                  type="button"
+                  role="button"
+                  tabIndex={0}
                   onClick={() => openNew(day)}
-                  className={`min-h-24 min-w-0 overflow-hidden bg-white p-1 text-left hover:bg-teal-50/40 sm:min-h-28 sm:p-1.5 ${
+                  onKeyDown={(e) => {
+                    if (e.key === 'Enter' || e.key === ' ') {
+                      e.preventDefault()
+                      openNew(day)
+                    }
+                  }}
+                  className={`flex min-h-0 min-w-0 flex-col overflow-hidden bg-white p-1 text-left hover:bg-teal-50/40 sm:p-1.5 ${
                     !isSameMonth(day, cursor) ? 'bg-slate-50 text-slate-400' : ''
                   }`}
                 >
-                  <div className="mb-1 text-xs font-semibold">{format(day, 'd')}</div>
-                  <div className="min-w-0 space-y-0.5">
+                  <div className="mb-1 shrink-0 text-xs font-semibold">{format(day, 'd')}</div>
+                  <div className="min-w-0 flex-1 space-y-0.5 overflow-hidden">
                     {visible.map((a) => (
                       <EventChip
                         key={a.id}
@@ -490,7 +498,7 @@ export function CalendarBoard({
                       </button>
                     )}
                   </div>
-                </button>
+                </div>
               )
             })}
           </div>

@@ -97,7 +97,7 @@ export function AppShell({ user, children }: Props) {
   }
 
   return (
-    <div className="flex min-h-dvh overflow-x-hidden bg-slate-100 text-slate-900">
+    <div className="flex min-h-dvh w-full max-w-[100vw] overflow-x-clip bg-slate-100 text-slate-900">
       {mobileOpen && (
         <button
           type="button"
@@ -194,7 +194,7 @@ export function AppShell({ user, children }: Props) {
         </nav>
       </aside>
 
-      <div className="flex min-w-0 flex-1 flex-col">
+      <div className="flex min-w-0 flex-1 flex-col overflow-x-clip">
         <header className="sticky top-0 z-20 border-b border-slate-200 bg-white/95 backdrop-blur supports-[backdrop-filter]:bg-white/80">
           <div className="flex items-center gap-2 px-3 py-2.5 sm:gap-3 sm:px-4 sm:py-3">
             <button
