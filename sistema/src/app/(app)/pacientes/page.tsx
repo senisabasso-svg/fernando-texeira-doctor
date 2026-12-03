@@ -146,7 +146,7 @@ export default async function PacientesPage({
         actions={
           <Link
             href="/pacientes/nuevo"
-            className="rounded-lg bg-slate-900 px-4 py-2 text-sm font-semibold text-white hover:bg-slate-800"
+            className="inline-flex w-full items-center justify-center rounded-lg bg-slate-900 px-4 py-2.5 text-sm font-semibold text-white hover:bg-slate-800 sm:w-auto sm:py-2"
           >
             Nuevo paciente
           </Link>
@@ -158,7 +158,7 @@ export default async function PacientesPage({
           <PatientSearchBox initialQ={q} />
         </Suspense>
 
-        <form method="get" action="/pacientes" className="flex flex-wrap items-center gap-2">
+        <form method="get" action="/pacientes" className="grid grid-cols-1 gap-2 sm:flex sm:flex-wrap sm:items-center">
           {q && <input type="hidden" name="q" value={q} />}
           {sort !== 'nombre' && <input type="hidden" name="sort" value={sort} />}
           {dir !== 'asc' && <input type="hidden" name="dir" value={dir} />}
@@ -169,7 +169,7 @@ export default async function PacientesPage({
             id="doctorId"
             name="doctorId"
             defaultValue={doctorId ?? ''}
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm"
+            className="w-full rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm sm:w-auto sm:py-2"
           >
             <option value="">Todos los doctores</option>
             {doctors.map((d) => (
@@ -178,13 +178,13 @@ export default async function PacientesPage({
               </option>
             ))}
           </select>
-          <label className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm">
+          <label className="flex items-center gap-2 rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm sm:py-2">
             <input type="checkbox" name="deuda" value="1" defaultChecked={withDebt} />
             Solo con deuda
           </label>
           <button
             type="submit"
-            className="rounded-lg border border-slate-300 bg-white px-3 py-2 text-sm font-medium hover:bg-slate-50"
+            className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-sm font-medium hover:bg-slate-50 sm:py-2"
           >
             Filtrar
           </button>
@@ -214,95 +214,168 @@ export default async function PacientesPage({
           }
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <SortTh href={sortHref('historia')} label="N° Historia" active={sort === 'historia'} dir={dir} />
-                  <SortTh href={sortHref('nombre')} label="Apellido y nombre" active={sort === 'nombre'} dir={dir} />
-                  <SortTh href={sortHref('cedula')} label="Cédula" active={sort === 'cedula'} dir={dir} />
-                  <th className="px-4 py-3 font-semibold">Teléfono</th>
-                  <SortTh href={sortHref('doctor')} label="Doctor" active={sort === 'doctor'} dir={dir} />
-                  <SortTh href={sortHref('saldo')} label="Saldo" active={sort === 'saldo'} dir={dir} />
-                  <SortTh href={sortHref('ultimoTurno')} label="Último turno" active={sort === 'ultimoTurno'} dir={dir} />
-                  <th className="px-4 py-3 font-semibold">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {patients.map((p) => {
-                  const balance = balances.get(p.id) ?? 0
-                  const last = lastAppointments.get(p.id)
-                  return (
-                    <tr key={p.id} className="border-t border-slate-100">
-                      <td className="px-4 py-3 font-medium text-slate-900">{p.id}</td>
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/pacientes/${p.id}`}
-                          className="font-medium text-teal-800 hover:underline"
-                        >
-                          {patientFullName(p)}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{p.documentId ?? '—'}</td>
-                      <td className="px-4 py-3 text-slate-700">{p.phone ?? '—'}</td>
-                      <td className="px-4 py-3 text-slate-700">{p.doctor.name}</td>
-                      <td className="px-4 py-3">
-                        <MoneyDisplay value={balance} emphasize />
-                      </td>
-                      <td className="px-4 py-3 text-slate-700">{formatDate(last)}</td>
-                      <td className="px-4 py-3">
-                        <div className="flex flex-wrap gap-2 text-xs font-medium">
-                          <Link href={`/pacientes/${p.id}`} className="text-teal-700 hover:underline">
-                            Ver
-                          </Link>
+        <>
+          {/* Mobile: tarjetas legibles a ancho completo */}
+          <ul className="space-y-3 md:hidden">
+            {patients.map((p) => {
+              const balance = balances.get(p.id) ?? 0
+              const last = lastAppointments.get(p.id)
+              return (
+                <li
+                  key={p.id}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+                >
+                  <div className="flex items-start justify-between gap-3">
+                    <div className="min-w-0">
+                      <p className="text-[11px] font-semibold uppercase tracking-wide text-slate-500">
+                        Historia #{p.id}
+                      </p>
+                      <Link
+                        href={`/pacientes/${p.id}`}
+                        className="mt-0.5 block truncate text-base font-semibold text-teal-900"
+                      >
+                        {patientFullName(p)}
+                      </Link>
+                      <p className="mt-1 text-sm text-slate-600">
+                        {p.documentId ?? 'Sin cédula'}
+                        {p.phone ? ` · ${p.phone}` : ''}
+                      </p>
+                      <p className="mt-0.5 text-sm text-slate-500">Dr/a. {p.doctor.name}</p>
+                    </div>
+                    <div className="shrink-0 text-right">
+                      <p className="text-[11px] font-medium uppercase tracking-wide text-slate-500">
+                        Saldo
+                      </p>
+                      <MoneyDisplay value={balance} emphasize />
+                    </div>
+                  </div>
+                  <p className="mt-2 text-xs text-slate-500">
+                    Último turno: {formatDate(last)}
+                  </p>
+                  <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-medium">
+                    <Link
+                      href={`/pacientes/${p.id}`}
+                      className="rounded-lg bg-teal-50 px-3 py-2 text-center text-teal-800"
+                    >
+                      Ver
+                    </Link>
+                    <Link
+                      href={`/pacientes/${p.id}/editar`}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-center text-slate-700"
+                    >
+                      Editar
+                    </Link>
+                    <Link
+                      href={`/agenda?nuevo=1&paciente=${p.id}`}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-center text-slate-700"
+                    >
+                      Agendar
+                    </Link>
+                    <Link
+                      href={`/pagos/nuevo?paciente=${p.id}`}
+                      className="rounded-lg border border-slate-200 px-3 py-2 text-center text-slate-700"
+                    >
+                      Cobrar
+                    </Link>
+                  </div>
+                </li>
+              )
+            })}
+          </ul>
+
+          {/* Desktop: tabla */}
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <SortTh href={sortHref('historia')} label="N° Historia" active={sort === 'historia'} dir={dir} />
+                    <SortTh href={sortHref('nombre')} label="Apellido y nombre" active={sort === 'nombre'} dir={dir} />
+                    <SortTh href={sortHref('cedula')} label="Cédula" active={sort === 'cedula'} dir={dir} />
+                    <th className="px-4 py-3 font-semibold">Teléfono</th>
+                    <SortTh href={sortHref('doctor')} label="Doctor" active={sort === 'doctor'} dir={dir} />
+                    <SortTh href={sortHref('saldo')} label="Saldo" active={sort === 'saldo'} dir={dir} />
+                    <SortTh href={sortHref('ultimoTurno')} label="Último turno" active={sort === 'ultimoTurno'} dir={dir} />
+                    <th className="px-4 py-3 font-semibold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {patients.map((p) => {
+                    const balance = balances.get(p.id) ?? 0
+                    const last = lastAppointments.get(p.id)
+                    return (
+                      <tr key={p.id} className="border-t border-slate-100">
+                        <td className="px-4 py-3 font-medium text-slate-900">{p.id}</td>
+                        <td className="px-4 py-3">
                           <Link
-                            href={`/pacientes/${p.id}/editar`}
-                            className="text-slate-700 hover:underline"
+                            href={`/pacientes/${p.id}`}
+                            className="font-medium text-teal-800 hover:underline"
                           >
-                            Editar
+                            {patientFullName(p)}
                           </Link>
-                          <Link
-                            href={`/agenda?nuevo=1&paciente=${p.id}`}
-                            className="text-slate-700 hover:underline"
-                          >
-                            Agendar
-                          </Link>
-                          <Link
-                            href={`/pagos/nuevo?paciente=${p.id}`}
-                            className="text-slate-700 hover:underline"
-                          >
-                            Cobrar
-                          </Link>
-                        </div>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{p.documentId ?? '—'}</td>
+                        <td className="px-4 py-3 text-slate-700">{p.phone ?? '—'}</td>
+                        <td className="px-4 py-3 text-slate-700">{p.doctor.name}</td>
+                        <td className="px-4 py-3">
+                          <MoneyDisplay value={balance} emphasize />
+                        </td>
+                        <td className="px-4 py-3 text-slate-700">{formatDate(last)}</td>
+                        <td className="px-4 py-3">
+                          <div className="flex flex-wrap gap-2 text-xs font-medium">
+                            <Link href={`/pacientes/${p.id}`} className="text-teal-700 hover:underline">
+                              Ver
+                            </Link>
+                            <Link
+                              href={`/pacientes/${p.id}/editar`}
+                              className="text-slate-700 hover:underline"
+                            >
+                              Editar
+                            </Link>
+                            <Link
+                              href={`/agenda?nuevo=1&paciente=${p.id}`}
+                              className="text-slate-700 hover:underline"
+                            >
+                              Agendar
+                            </Link>
+                            <Link
+                              href={`/pagos/nuevo?paciente=${p.id}`}
+                              className="text-slate-700 hover:underline"
+                            >
+                              Cobrar
+                            </Link>
+                          </div>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
 
       {totalPages > 1 && (
-        <div className="mt-4 flex items-center justify-between text-sm">
+        <div className="mt-4 flex flex-col gap-3 text-sm sm:flex-row sm:items-center sm:justify-between">
           <p className="text-slate-600">
             Página {safePage} de {totalPages}
           </p>
-          <div className="flex gap-2">
-            {safePage > 1 && (
+          <div className="grid grid-cols-2 gap-2 sm:flex">
+            {safePage > 1 ? (
               <Link
                 href={hrefFor({ page: String(safePage - 1) })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center font-medium hover:bg-slate-50 sm:py-1.5"
               >
                 Anterior
               </Link>
+            ) : (
+              <span className="rounded-lg border border-transparent px-3 py-2.5 sm:hidden" />
             )}
             {safePage < totalPages && (
               <Link
                 href={hrefFor({ page: String(safePage + 1) })}
-                className="rounded-lg border border-slate-300 bg-white px-3 py-1.5 font-medium hover:bg-slate-50"
+                className="rounded-lg border border-slate-300 bg-white px-3 py-2.5 text-center font-medium hover:bg-slate-50 sm:py-1.5"
               >
                 Siguiente
               </Link>

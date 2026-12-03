@@ -83,49 +83,51 @@ export default async function PacienteTurnosPage({
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Fecha y hora</th>
-                <th className="px-4 py-3 font-semibold">Doctor</th>
-                <th className="px-4 py-3 font-semibold">Categoría</th>
-                <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold">Notas</th>
-              </tr>
-            </thead>
-            <tbody>
-              {appointments.map((a) => (
-                <tr key={a.id} className="border-t border-slate-100">
-                  <td className="px-4 py-3 font-medium text-slate-900">
-                    {formatDateTime(a.startsAt)}
-                    <div className="text-xs font-normal text-slate-500">
-                      hasta {formatDateTime(a.endsAt)}
-                    </div>
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{a.doctor.name}</td>
-                  <td className="px-4 py-3">
-                    {a.category ? (
-                      <span className="inline-flex items-center gap-2">
-                        <span
-                          className="inline-block h-2.5 w-2.5 rounded-full"
-                          style={{ backgroundColor: a.category.color }}
-                        />
-                        {a.category.name}
-                      </span>
-                    ) : (
-                      '—'
-                    )}
-                  </td>
-                  <td className="px-4 py-3">
-                    <StatusBadge status={a.status} />
-                  </td>
-                  <td className="max-w-xs truncate px-4 py-3 text-slate-600">
-                    {a.notes ?? '—'}
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Fecha y hora</th>
+                  <th className="px-4 py-3 font-semibold">Doctor</th>
+                  <th className="px-4 py-3 font-semibold">Categoría</th>
+                  <th className="px-4 py-3 font-semibold">Estado</th>
+                  <th className="px-4 py-3 font-semibold">Notas</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {appointments.map((a) => (
+                  <tr key={a.id} className="border-t border-slate-100">
+                    <td className="px-4 py-3 font-medium text-slate-900">
+                      {formatDateTime(a.startsAt)}
+                      <div className="text-xs font-normal text-slate-500">
+                        hasta {formatDateTime(a.endsAt)}
+                      </div>
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">{a.doctor.name}</td>
+                    <td className="px-4 py-3">
+                      {a.category ? (
+                        <span className="inline-flex items-center gap-2">
+                          <span
+                            className="inline-block h-2.5 w-2.5 rounded-full"
+                            style={{ backgroundColor: a.category.color }}
+                          />
+                          {a.category.name}
+                        </span>
+                      ) : (
+                        '—'
+                      )}
+                    </td>
+                    <td className="px-4 py-3">
+                      <StatusBadge status={a.status} />
+                    </td>
+                    <td className="max-w-xs truncate px-4 py-3 text-slate-600">
+                      {a.notes ?? '—'}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

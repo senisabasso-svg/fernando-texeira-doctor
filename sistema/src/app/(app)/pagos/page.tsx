@@ -161,53 +161,55 @@ export default async function PagosPage({
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-              <tr>
-                <th className="px-3 py-2">N°</th>
-                <th className="px-3 py-2">Fecha</th>
-                <th className="px-3 py-2">Paciente</th>
-                <th className="px-3 py-2">Doctor</th>
-                <th className="px-3 py-2">Total</th>
-                <th className="px-3 py-2">Recibido</th>
-                <th className="px-3 py-2">Saldo</th>
-                <th className="px-3 py-2">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {payments.map((p) => {
-                const saldo = paymentBalance(p.total, p.amountReceived)
-                return (
-                  <tr key={p.id} className="border-t border-slate-100">
-                    <td className="px-3 py-2 font-medium">{p.id}</td>
-                    <td className="px-3 py-2">{formatDate(p.issuedAt)}</td>
-                    <td className="px-3 py-2">
-                      <Link href={`/pacientes/${p.patient.id}`} className="text-teal-800 hover:underline">
-                        {patientFullName(p.patient)}
-                      </Link>
-                    </td>
-                    <td className="px-3 py-2">{p.doctor.name}</td>
-                    <td className="px-3 py-2">
-                      <MoneyDisplay value={p.total} />
-                    </td>
-                    <td className="px-3 py-2">
-                      <MoneyDisplay value={p.amountReceived} />
-                    </td>
-                    <td className="px-3 py-2">
-                      <MoneyDisplay value={saldo} emphasize />
-                    </td>
-                    <td className="px-3 py-2">
-                      <PaymentRowActions
-                        paymentId={p.id}
-                        canVoid={session.user.role === 'ADMIN'}
-                        patientName={patientFullName(p.patient)}
-                      />
-                    </td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                <tr>
+                  <th className="px-3 py-2">N°</th>
+                  <th className="px-3 py-2">Fecha</th>
+                  <th className="px-3 py-2">Paciente</th>
+                  <th className="px-3 py-2">Doctor</th>
+                  <th className="px-3 py-2">Total</th>
+                  <th className="px-3 py-2">Recibido</th>
+                  <th className="px-3 py-2">Saldo</th>
+                  <th className="px-3 py-2">Acciones</th>
+                </tr>
+              </thead>
+              <tbody>
+                {payments.map((p) => {
+                  const saldo = paymentBalance(p.total, p.amountReceived)
+                  return (
+                    <tr key={p.id} className="border-t border-slate-100">
+                      <td className="px-3 py-2 font-medium">{p.id}</td>
+                      <td className="px-3 py-2">{formatDate(p.issuedAt)}</td>
+                      <td className="px-3 py-2">
+                        <Link href={`/pacientes/${p.patient.id}`} className="text-teal-800 hover:underline">
+                          {patientFullName(p.patient)}
+                        </Link>
+                      </td>
+                      <td className="px-3 py-2">{p.doctor.name}</td>
+                      <td className="px-3 py-2">
+                        <MoneyDisplay value={p.total} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <MoneyDisplay value={p.amountReceived} />
+                      </td>
+                      <td className="px-3 py-2">
+                        <MoneyDisplay value={saldo} emphasize />
+                      </td>
+                      <td className="px-3 py-2">
+                        <PaymentRowActions
+                          paymentId={p.id}
+                          canVoid={session.user.role === 'ADMIN'}
+                          patientName={patientFullName(p.patient)}
+                        />
+                      </td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
 

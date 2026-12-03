@@ -66,48 +66,50 @@ export default async function PacientePagosPage({
       ) : (
         <>
           <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-                <tr>
-                  <th className="px-4 py-3 font-semibold">N°</th>
-                  <th className="px-4 py-3 font-semibold">Fecha</th>
-                  <th className="px-4 py-3 font-semibold">Doctor</th>
-                  <th className="px-4 py-3 font-semibold">Total</th>
-                  <th className="px-4 py-3 font-semibold">Recibido</th>
-                  <th className="px-4 py-3 font-semibold">Saldo</th>
-                  <th className="px-4 py-3 font-semibold">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {payments.map((p) => {
-                  const saldo = paymentBalance(p.total, p.amountReceived)
-                  return (
-                    <tr key={p.id} className="border-t border-slate-100">
-                      <td className="px-4 py-3 font-medium">{p.id}</td>
-                      <td className="px-4 py-3">{formatDate(p.issuedAt)}</td>
-                      <td className="px-4 py-3">{p.doctor.name}</td>
-                      <td className="px-4 py-3">
-                        <MoneyDisplay value={p.total} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <MoneyDisplay value={p.amountReceived} />
-                      </td>
-                      <td className="px-4 py-3">
-                        <MoneyDisplay value={saldo} emphasize />
-                      </td>
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/pagos/${p.id}/comprobante`}
-                          className="text-xs font-medium text-teal-700 hover:underline"
-                        >
-                          Ver comprobante
-                        </Link>
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3 font-semibold">N°</th>
+                    <th className="px-4 py-3 font-semibold">Fecha</th>
+                    <th className="px-4 py-3 font-semibold">Doctor</th>
+                    <th className="px-4 py-3 font-semibold">Total</th>
+                    <th className="px-4 py-3 font-semibold">Recibido</th>
+                    <th className="px-4 py-3 font-semibold">Saldo</th>
+                    <th className="px-4 py-3 font-semibold">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {payments.map((p) => {
+                    const saldo = paymentBalance(p.total, p.amountReceived)
+                    return (
+                      <tr key={p.id} className="border-t border-slate-100">
+                        <td className="px-4 py-3 font-medium">{p.id}</td>
+                        <td className="px-4 py-3">{formatDate(p.issuedAt)}</td>
+                        <td className="px-4 py-3">{p.doctor.name}</td>
+                        <td className="px-4 py-3">
+                          <MoneyDisplay value={p.total} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <MoneyDisplay value={p.amountReceived} />
+                        </td>
+                        <td className="px-4 py-3">
+                          <MoneyDisplay value={saldo} emphasize />
+                        </td>
+                        <td className="px-4 py-3">
+                          <Link
+                            href={`/pagos/${p.id}/comprobante`}
+                            className="text-xs font-medium text-teal-700 hover:underline"
+                          >
+                            Ver comprobante
+                          </Link>
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
 
           <div className="mt-4 grid gap-3 rounded-2xl border border-slate-200 bg-white p-4 sm:grid-cols-3">

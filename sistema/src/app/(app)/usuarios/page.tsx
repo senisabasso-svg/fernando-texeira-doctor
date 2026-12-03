@@ -79,48 +79,50 @@ export default async function UsersPage({
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-          <table className="min-w-full text-left text-sm">
-            <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
-              <tr>
-                <th className="px-4 py-3 font-semibold">Nombre</th>
-                <th className="px-4 py-3 font-semibold">Email</th>
-                <th className="px-4 py-3 font-semibold">Rol</th>
-                <th className="px-4 py-3 font-semibold">Estado</th>
-                <th className="px-4 py-3 font-semibold">Acciones</th>
-              </tr>
-            </thead>
-            <tbody>
-              {users.map((u) => (
-                <tr key={u.id} className="border-t border-slate-100">
-                  <td className="px-4 py-3">
-                    <div className="font-medium text-slate-900">{u.name}</div>
-                    {u.specialty && <div className="text-xs text-slate-500">{u.specialty}</div>}
-                  </td>
-                  <td className="px-4 py-3 text-slate-700">{u.email}</td>
-                  <td className="px-4 py-3 text-slate-700">{ROLE_LABELS[u.role]}</td>
-                  <td className="px-4 py-3">
-                    <span
-                      className={
-                        u.isActive
-                          ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700'
-                          : 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600'
-                      }
-                    >
-                      {u.isActive ? 'Activo' : 'Inactivo'}
-                    </span>
-                  </td>
-                  <td className="px-4 py-3">
-                    <Link
-                      href={`/usuarios/${u.id}`}
-                      className="font-medium text-teal-700 hover:underline"
-                    >
-                      Editar
-                    </Link>
-                  </td>
+          <div className="overflow-x-auto">
+            <table className="min-w-full text-left text-sm">
+              <thead className="bg-slate-50 text-xs uppercase tracking-wide text-slate-500">
+                <tr>
+                  <th className="px-4 py-3 font-semibold">Nombre</th>
+                  <th className="px-4 py-3 font-semibold">Email</th>
+                  <th className="px-4 py-3 font-semibold">Rol</th>
+                  <th className="px-4 py-3 font-semibold">Estado</th>
+                  <th className="px-4 py-3 font-semibold">Acciones</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {users.map((u) => (
+                  <tr key={u.id} className="border-t border-slate-100">
+                    <td className="px-4 py-3">
+                      <div className="font-medium text-slate-900">{u.name}</div>
+                      {u.specialty && <div className="text-xs text-slate-500">{u.specialty}</div>}
+                    </td>
+                    <td className="px-4 py-3 text-slate-700">{u.email}</td>
+                    <td className="px-4 py-3 text-slate-700">{ROLE_LABELS[u.role]}</td>
+                    <td className="px-4 py-3">
+                      <span
+                        className={
+                          u.isActive
+                            ? 'rounded-full bg-emerald-50 px-2 py-0.5 text-xs font-semibold text-emerald-700'
+                            : 'rounded-full bg-slate-100 px-2 py-0.5 text-xs font-semibold text-slate-600'
+                        }
+                      >
+                        {u.isActive ? 'Activo' : 'Inactivo'}
+                      </span>
+                    </td>
+                    <td className="px-4 py-3">
+                      <Link
+                        href={`/usuarios/${u.id}`}
+                        className="font-medium text-teal-700 hover:underline"
+                      >
+                        Editar
+                      </Link>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
         </div>
       )}
     </div>
