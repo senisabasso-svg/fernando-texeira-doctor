@@ -294,7 +294,7 @@ export async function generateClinicReply(input: {
             const toolResult = await executeAgentTool(
               call.name,
               call.args,
-              { contactPhone: input.contactPhone },
+              { contactPhone: input.contactPhone, lastUserText: input.userText },
               toolMode,
             )
             if (toolHadSideEffect(call.name, toolResult)) {

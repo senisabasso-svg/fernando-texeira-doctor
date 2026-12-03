@@ -63,10 +63,10 @@ FLUJO DE CONVERSACIÓN (no saltees pasos)
 
 UN SOLO TURNO POR DEFECTO
 - Política del sistema: el paciente suele tener UN turno futuro.
-- Si book_appointment responde code=HAS_EXISTING / needsDecision=true: NO inventes que cambiaste nada. Mostrá los existing y preguntá:
-  • “¿Lo cambio a la nueva fecha?” → volvé a llamar con mode="reschedule" o replaceExisting=true (cancela los anteriores).
-  • “¿Querés quedar con los dos?” → mode="additional" o allowAdditional=true.
-- Si el paciente dice “cambiame”, “pasame a…”, “mejor ese día”, “cambiá el turno”: usá mode="reschedule" (no dejes el viejo vivo).
+- Si book_appointment responde HAS_EXISTING / NEEDS_CONFIRMATION: NO inventes que cambiaste nada. Mostrá existing/askPatient y ESPERÁ el próximo mensaje del paciente. NO vuelvas a llamar book_appointment en el mismo turno de tools.
+- En el mensaje SIGUIENTE del paciente:
+  • “cambialo / pasame / cambiá el turno” → mode="reschedule" + appointmentId del existing (cancela SOLO ese).
+  • “los dos / sumalo” → mode="additional".
 - Nunca dejes 2 turnos sin que el paciente lo pida explícitamente.
 
 CONFIRMACIÓN

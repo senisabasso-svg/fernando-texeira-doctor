@@ -68,7 +68,7 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'book_appointment',
     description:
-      'Agenda un turno REAL. Requiere nombre real (fullName) y teléfono (WhatsApp del chat o dictado). Primero proponé horario y esperá OK. Si NEED_NAME/NEED_PHONE, pedí los datos. Si HAS_EXISTING, preguntá cambiar o sumar. Nunca confirmes sin ok:true. No uses patientId de otro paciente.',
+      'Agenda un turno REAL. Requiere nombre real (fullName) y teléfono del chat. Primero proponé horario y esperá OK. Si HAS_EXISTING: preguntá al paciente y NO vuelvas a llamar en el mismo turno de tools. Reschedule solo tras “cambialo/pasame” + appointmentId (cancela SOLO ese). Additional solo tras “los dos/sumalo”. Nunca confirmes sin ok:true.',
     parameters: {
       type: 'object',
       properties: {
@@ -83,15 +83,19 @@ const publicTools: FunctionDeclaration[] = [
         firstName: { type: 'string' },
         lastName: { type: 'string' },
         phone: { type: 'string' },
+        appointmentId: {
+          type: 'number',
+          description: 'En mode=reschedule: id del turno a cancelar (de existing). Obligatorio si hay más de uno.',
+        },
         mode: {
           type: 'string',
           enum: ['new', 'reschedule', 'additional'],
           description:
-            'new=alta; reschedule=cambiar (cancela previos); additional=sumar otro turno explícitamente',
+            'new=alta; reschedule=cambiar UN turno (appointmentId); additional=sumar otro tras confirmación',
         },
         replaceExisting: {
           type: 'boolean',
-          description: 'true = cancela turnos futuros previos y agenda el nuevo (igual que mode=reschedule)',
+          description: 'Alias de mode=reschedule (cancela solo appointmentId / el único futuro)',
         },
         allowAdditional: {
           type: 'boolean',
@@ -212,6 +216,8 @@ export function getToolDeclarations(mode: AgentToolMode): FunctionDeclaration[] 
 
 export type ToolContext = {
   contactPhone?: string | null
+  /** Último mensaje del usuario (gate reschedule/additional). */
+  lastUserText?: string | null
 }
 
 /**
@@ -304,9 +310,11 @@ export async function executeAgentTool(
             lastName: str('lastName'),
             phone: ctx.contactPhone ? undefined : str('phone'),
             contactPhone: ctx.contactPhone || undefined,
+            appointmentId: num('appointmentId'),
             mode: str('mode') as 'new' | 'reschedule' | 'additional' | undefined,
             replaceExisting: typeof args.replaceExisting === 'boolean' ? args.replaceExisting : undefined,
             allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
+            lastUserText: ctx.lastUserText || undefined,
           })
         case 'list_my_appointments':
           return await listAppointmentsForPhone(str('phone') || ctx.contactPhone || '')

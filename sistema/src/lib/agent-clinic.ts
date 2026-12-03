@@ -331,33 +331,46 @@ async function listUpcomingForPatientIds(patientIds: number[]) {
   })
 }
 
-async function cancelAppointmentsByIds(ids: number[], actorId: string, reason: string) {
-  if (!ids.length) return []
-  const cancelled: number[] = []
-  for (const id of ids) {
-    await prisma.appointment.update({
-      where: { id },
-      data: { status: 'CANCELLED', updatedById: actorId },
-    })
-    await prisma.auditLog.create({
-      data: {
-        userId: actorId,
-        action: 'UPDATE',
-        entity: 'Appointment',
-        entityId: String(id),
-        changes: { source: 'agent', status: 'CANCELLED', reason },
-      },
-    })
-    cancelled.push(id)
+function normalizeUserMsg(text: string) {
+  return text
+    .toLowerCase()
+    .normalize('NFD')
+    .replace(/\p{M}/gu, '')
+}
+
+/** Confirmación explícita de CAMBIAR el turno (no alcanza un “sí” suelto de la propuesta inicial). */
+export function userConfirmsReschedule(text: string): boolean {
+  const t = normalizeUserMsg(text)
+  if (!t.trim()) return false
+  if (/\b(cambia(me|lo|r)?|cambia|pasame|pasalo|reagend|mov(e|eme|elo)|reemplaz)/.test(t)) return true
+  if (
+    /\b(mejor|en su lugar|en vez)\b/.test(t) &&
+    /\b(ese|esa|el|la|martes|lunes|miercoles|jueves|viernes|sabado|domingo|\d{1,2}:\d{2}|\d{1,2})\b/.test(t)
+  ) {
+    return true
   }
-  return cancelled
+  if (
+    /\b(si|dale|ok|okay|va|perfecto|bien)\b/.test(t) &&
+    /\b(cambia|pasame|nuevo|otra fecha|otro dia|ese horario|ese dia)\b/.test(t)
+  ) {
+    return true
+  }
+  return false
+}
+
+/** Confirmación explícita de SUMAR otro turno (quedar con ambos). */
+export function userConfirmsAdditional(text: string): boolean {
+  const t = normalizeUserMsg(text)
+  return /\b(ambos|los dos|los 2|sum(a|ar|ame)|agreg(a|ar|ame)|quiero (los )?dos|otro turno mas|ademas)\b/.test(
+    t,
+  )
 }
 
 /**
  * Política agente: 1 turno futuro por paciente por defecto.
- * - replaceExisting=true / mode=reschedule → cancela los otros futuros y agenda el nuevo
- * - allowAdditional=true → permite un turno extra (el paciente pidió ambos)
- * - sin flags + ya tiene futuros → NO crea; pide decisión
+ * - mode=reschedule → cancela SOLO appointmentId (o el único futuro) y crea el nuevo, en transacción
+ * - mode=additional → permite un turno extra si el paciente lo confirmó
+ * - sin flags + ya tiene futuros → NO crea; pide decisión (sin auto-llamar en el mismo loop)
  */
 export async function bookAppointment(input: {
   date: string
@@ -372,10 +385,14 @@ export async function bookAppointment(input: {
   lastName?: string
   phone?: string
   contactPhone?: string
-  /** new = alta; reschedule = cambiar (cancela previos); additional = sumar otro */
+  /** new = alta; reschedule = cambiar (cancela uno); additional = sumar otro */
   mode?: 'new' | 'reschedule' | 'additional'
   replaceExisting?: boolean
   allowAdditional?: boolean
+  /** Turno a cancelar en reschedule (obligatorio si hay más de uno). */
+  appointmentId?: number
+  /** Último mensaje del paciente (gate de confirmación). */
+  lastUserText?: string
 }) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date) || !/^\d{2}:\d{2}$/.test(input.startTime)) {
     return { ok: false as const, error: 'Fecha u hora inválida. Usá YYYY-MM-DD y HH:mm.' }
@@ -456,6 +473,7 @@ export async function bookAppointment(input: {
   const mode = input.mode ?? 'new'
   const replaceExisting = Boolean(input.replaceExisting) || mode === 'reschedule'
   const allowAdditional = Boolean(input.allowAdditional) || mode === 'additional'
+  const lastUserText = input.lastUserText?.trim() || ''
 
   const upcoming = await listUpcomingForPatientIds(patientIds)
   const exactSame = upcoming.find(
@@ -490,14 +508,68 @@ export async function bookAppointment(input: {
       code: 'HAS_EXISTING',
       needsDecision: true,
       error:
-        'Este paciente ya tiene turno(s) futuro(s). No se creó otro. Preguntá si quiere CAMBIAR el actual (replaceExisting/mode=reschedule) o sumar OTRO (allowAdditional/mode=additional).',
+        'Este paciente ya tiene turno(s) futuro(s). No se creó otro. Respondé al paciente y ESPERÁ su próximo mensaje.',
       existing: upcoming.map(serializeUpcoming),
       askPatient:
         'Ya tenés turno(s) anotado(s). ¿Querés que te lo cambie a la nueva fecha (se cancela el anterior) o preferís quedar con ambos?',
-      howToProceed: {
-        reschedule: 'Volvé a llamar book_appointment con mode="reschedule" o replaceExisting=true',
-        additional: 'Volvé a llamar book_appointment con mode="additional" o allowAdditional=true',
-      },
+      nextStep:
+        'Mostrá existing/askPatient al paciente. NO vuelvas a llamar book_appointment en este mismo turno de tools. En el PRÓXIMO mensaje: si dice cambiar → mode=reschedule + appointmentId; si quiere ambos → mode=additional.',
+    }
+  }
+
+  // Gate: no mutar reschedule/additional sin confirmación en el último mensaje del usuario.
+  if (replaceExisting && !userConfirmsReschedule(lastUserText)) {
+    return {
+      ok: false as const,
+      code: 'NEEDS_CONFIRMATION',
+      needsDecision: true,
+      error:
+        'Falta confirmación explícita del paciente para CAMBIAR el turno. No se canceló ni creó nada.',
+      existing: upcoming.map(serializeUpcoming),
+      askPatient:
+        'Para cambiarlo necesito que me confirmes, por ejemplo: “cambialo” o “pasame a ese horario”.',
+      nextStep: 'Respondé al paciente y esperá el próximo mensaje. No reintentes reschedule ahora.',
+    }
+  }
+  if (allowAdditional && !replaceExisting && !userConfirmsAdditional(lastUserText)) {
+    return {
+      ok: false as const,
+      code: 'NEEDS_CONFIRMATION',
+      needsDecision: true,
+      error:
+        'Falta confirmación explícita para SUMAR otro turno. No se creó nada.',
+      existing: upcoming.map(serializeUpcoming),
+      askPatient: '¿Querés quedar con ambos turnos? Decime “los dos” o “sumalo”.',
+      nextStep: 'Respondé al paciente y esperá el próximo mensaje.',
+    }
+  }
+
+  let cancelTargetId: number | null = null
+  if (replaceExisting) {
+    if (input.appointmentId) {
+      const owned = upcoming.find((a) => a.id === input.appointmentId)
+      if (!owned) {
+        return {
+          ok: false as const,
+          code: 'BAD_APPOINTMENT',
+          error:
+            'appointmentId no es un turno futuro de este paciente. Usá un id de existing.',
+          existing: upcoming.map(serializeUpcoming),
+        }
+      }
+      cancelTargetId = owned.id
+    } else if (upcoming.length === 1) {
+      cancelTargetId = upcoming[0]!.id
+    } else if (upcoming.length > 1) {
+      return {
+        ok: false as const,
+        code: 'WHICH_APPOINTMENT',
+        needsDecision: true,
+        error:
+          'Hay varios turnos futuros. Pedí cuál cambiar y volvé con appointmentId + mode=reschedule.',
+        existing: upcoming.map(serializeUpcoming),
+        askPatient: 'Tenés más de un turno. ¿Cuál querés cambiar?',
+      }
     }
   }
 
@@ -540,7 +612,7 @@ export async function bookAppointment(input: {
     }
   }
 
-  const clash = await hasOverlap(doctor.id, startsAt, endsAt)
+  const clash = await hasOverlap(doctor.id, startsAt, endsAt, cancelTargetId ?? undefined)
   if (clash) {
     const alt = await listAvailableSlots({
       date: input.date,
@@ -556,37 +628,73 @@ export async function bookAppointment(input: {
   }
 
   const actorId = await systemActorId()
-  let cancelledIds: number[] = []
-  if (replaceExisting && upcoming.length) {
-    cancelledIds = await cancelAppointmentsByIds(
-      upcoming.map((a) => a.id),
-      actorId,
-      'Reemplazado por reagendado del agente',
-    )
-  }
-
   const noteParts = [
     input.reason?.trim(),
     input.notes?.trim(),
     replaceExisting ? 'Reagendado por agente IA' : 'Agendado por agente IA',
   ].filter(Boolean)
 
-  const created = await prisma.appointment.create({
-    data: {
-      patientId,
-      doctorId: patient.doctorId || doctor.id,
-      startsAt,
-      endsAt,
-      status: 'SCHEDULED',
-      title: input.reason?.trim() || null,
-      notes: noteParts.join(' · '),
-      createdById: actorId,
-      updatedById: actorId,
-    },
+  const doctorId = patient.doctorId || doctor.id
+  let cancelledIds: number[] = []
+
+  const created = await prisma.$transaction(async (tx) => {
+    if (cancelTargetId) {
+      await tx.appointment.update({
+        where: { id: cancelTargetId },
+        data: { status: 'CANCELLED', updatedById: actorId },
+      })
+      await tx.auditLog.create({
+        data: {
+          userId: actorId,
+          action: 'UPDATE',
+          entity: 'Appointment',
+          entityId: String(cancelTargetId),
+          changes: {
+            source: 'agent',
+            status: 'CANCELLED',
+            reason: 'Reemplazado por reagendado del agente',
+          },
+        },
+      })
+      cancelledIds = [cancelTargetId]
+    }
+
+    const row = await tx.appointment.create({
+      data: {
+        patientId,
+        doctorId,
+        startsAt,
+        endsAt,
+        status: 'SCHEDULED',
+        title: input.reason?.trim() || null,
+        notes: noteParts.join(' · '),
+        createdById: actorId,
+        updatedById: actorId,
+      },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: actorId,
+        action: 'CREATE',
+        entity: 'Appointment',
+        entityId: String(row.id),
+        changes: {
+          source: 'agent',
+          patientId,
+          startsAt,
+          endsAt,
+          reason: input.reason ?? null,
+          replaceExisting,
+          cancelledIds,
+        },
+      },
+    })
+
+    return row
   })
 
   try {
-    // Fotos recientes del paciente sin turno → las colgamos del turno recién creado.
     await prisma.patientMedia.updateMany({
       where: {
         patientId,
@@ -598,24 +706,6 @@ export async function bookAppointment(input: {
   } catch (err) {
     console.error('[bookAppointment] attach recent media failed', err)
   }
-
-  await prisma.auditLog.create({
-    data: {
-      userId: actorId,
-      action: 'CREATE',
-      entity: 'Appointment',
-      entityId: String(created.id),
-      changes: {
-        source: 'agent',
-        patientId,
-        startsAt,
-        endsAt,
-        reason: input.reason ?? null,
-        replaceExisting,
-        cancelledIds,
-      },
-    },
-  })
 
   return {
     ok: true as const,
@@ -633,7 +723,7 @@ export async function bookAppointment(input: {
     address: settings.address || 'Uruguay 1580, Salto',
     cancelledIds,
     instruction: replaceExisting
-      ? 'Turno cambiado. Decile al paciente el whenLabel nuevo y que el/los anteriores quedaron cancelados.'
+      ? 'Turno cambiado. Decile al paciente el whenLabel nuevo y que el anterior (cancelledIds) quedó cancelado.'
       : 'Al confirmar al paciente, copiá whenLabel tal cual. No cambies el nombre del día.',
   }
 }

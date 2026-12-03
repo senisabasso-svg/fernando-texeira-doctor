@@ -21,7 +21,7 @@ const RULES = [
   },
   {
     title: 'Un turno por defecto',
-    body: 'Si ya hay turnos futuros, HAS_EXISTING obliga a preguntar: cambiar (reschedule) o sumar (additional).',
+    body: 'Si ya hay turnos futuros, HAS_EXISTING obliga a preguntar y esperar el próximo mensaje. Reschedule cancela solo un appointmentId (atómico).',
   },
   {
     title: 'Contexto editable',
