@@ -23,3 +23,10 @@ export function phoneSearchVariants(raw?: string | null): string[] {
   const with598 = local.startsWith('0') ? `598${local.slice(1)}` : `598${local}`
   return Array.from(new Set([local, noZero, with598, `+${with598}`]))
 }
+
+/** True si ambos normalizan al mismo celular UY. */
+export function phonesMatch(a?: string | null, b?: string | null): boolean {
+  const na = normalizeUyPhone(a)
+  const nb = normalizeUyPhone(b)
+  return Boolean(na && nb && na === nb)
+}

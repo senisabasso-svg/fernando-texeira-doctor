@@ -11,7 +11,7 @@ import {
   formatClinicEs,
   nowInClinic,
 } from '@/lib/tz'
-import { phoneSearchVariants, normalizeUyPhone } from '@/lib/phone'
+import { phoneSearchVariants, normalizeUyPhone, phonesMatch } from '@/lib/phone'
 import { getPatientBalances, patientFullName } from '@/lib/patients'
 
 async function defaultDoctorId() {
@@ -86,31 +86,43 @@ function resolveProvidedName(input: {
   return null
 }
 
+/**
+ * Pacientes cuyo phone / phoneLandline normaliza igual al buscado.
+ * No busca en notes. Candidatos vía contains; match final por igualdad de dígitos.
+ */
 export async function findPatientsByPhone(phone: string) {
-  const variants = phoneSearchVariants(phone)
-  if (!variants.length) return []
+  const target = normalizeUyPhone(phone)
+  const variants = phoneSearchVariants(target)
+  if (!target || !variants.length) return []
 
   const or: Prisma.PatientWhereInput[] = []
   for (const v of variants) {
-    or.push(
-      { phone: { contains: v } },
-      { phoneLandline: { contains: v } },
-      { notes: { contains: v, mode: 'insensitive' } },
-    )
+    or.push({ phone: { contains: v } }, { phoneLandline: { contains: v } })
   }
 
-  return prisma.patient.findMany({
+  const rows = await prisma.patient.findMany({
     where: { deletedAt: null, OR: or },
-    take: 10,
+    take: 40,
     orderBy: { updatedAt: 'desc' },
     select: {
       id: true,
       firstName: true,
       lastName: true,
       phone: true,
+      phoneLandline: true,
       documentId: true,
       doctorId: true,
     },
+  })
+
+  const matched = rows.filter(
+    (r) => phonesMatch(r.phone, target) || phonesMatch(r.phoneLandline, target),
+  )
+  const seen = new Set<number>()
+  return matched.filter((r) => {
+    if (seen.has(r.id)) return false
+    seen.add(r.id)
+    return true
   })
 }
 
@@ -171,6 +183,19 @@ export async function findOrCreatePatient(input: {
   const providedName = resolveProvidedName(input)
 
   const existing = await findPatientsByPhone(phone)
+  if (existing.length > 1) {
+    return {
+      ok: false as const,
+      code: 'AMBIGUOUS_PHONE' as const,
+      error:
+        'Hay más de una ficha con este mismo teléfono. No se agenda ni crea otra: pedí al staff que unifique fichas o eligió cuál usar en el panel.',
+      matches: existing.map((p) => ({
+        id: p.id,
+        name: patientFullName(p),
+        phone: p.phone,
+      })),
+    }
+  }
   if (existing[0]) {
     const updates: Prisma.PatientUpdateInput = {}
     const needsName = isPlaceholderPatientName(existing[0].firstName, existing[0].lastName)

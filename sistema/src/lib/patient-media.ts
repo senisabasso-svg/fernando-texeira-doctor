@@ -1,6 +1,7 @@
 import { AppointmentStatus } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { normalizeUyPhone, phoneSearchVariants } from '@/lib/phone'
+import { normalizeUyPhone } from '@/lib/phone'
+import { findPatientsByPhone } from '@/lib/agent-clinic'
 
 export type IncomingImage = {
   mimeType: string
@@ -8,18 +9,10 @@ export type IncomingImage = {
 }
 
 async function findPatientIdByPhone(phone: string): Promise<number | null> {
-  const variants = phoneSearchVariants(phone)
-  if (!variants.length) return null
-  const or = variants.flatMap((v) => [
-    { phone: { contains: v } },
-    { phoneLandline: { contains: v } },
-  ])
-  const row = await prisma.patient.findFirst({
-    where: { deletedAt: null, OR: or },
-    orderBy: { updatedAt: 'desc' },
-    select: { id: true },
-  })
-  return row?.id ?? null
+  const rows = await findPatientsByPhone(phone)
+  // Solo vincular si hay exactamente una ficha con ese número.
+  if (rows.length !== 1) return null
+  return rows[0]!.id
 }
 
 /**
