@@ -9,6 +9,7 @@ import {
 } from '@/app/actions/clinical-notes'
 import { ConfirmDialog } from './confirm-dialog'
 import { EmptyState } from './empty-state'
+import { VoiceDictationButton } from './voice-dictation-button'
 
 export type ClinicalNoteRow = {
   id: number
@@ -135,16 +136,30 @@ export function ClinicalNotesPanel({ patientId, notes }: Props) {
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
               />
             </label>
-            <label className="block text-sm">
-              <span className="font-medium text-slate-700">Descripción</span>
+            <div className="block text-sm">
+              <div className="flex items-start justify-between gap-2">
+                <span className="font-medium text-slate-700">Descripción</span>
+                <VoiceDictationButton
+                  disabled={pending}
+                  onTranscript={(text) => {
+                    setDescription((prev) => {
+                      const base = prev.trim()
+                      return base ? `${base} ${text}` : text
+                    })
+                  }}
+                />
+              </div>
               <textarea
                 value={description}
                 onChange={(e) => setDescription(e.target.value)}
                 rows={5}
-                placeholder="Ej: Res 28 oclusal 13 distal… Extracción 47"
+                placeholder="Escribí o dictá: Res 28 oclusal 13 distal… Extracción 47"
                 className="mt-1 w-full rounded-lg border border-slate-300 px-3 py-2"
               />
-            </label>
+              <p className="mt-1 text-xs text-slate-500">
+                Podés escribir a mano o tocar el ícono de micrófono para dictar.
+              </p>
+            </div>
             <label className="block text-sm">
               <span className="font-medium text-slate-700">URL imagen (opcional)</span>
               <input
@@ -214,6 +229,7 @@ export function ClinicalNotesPanel({ patientId, notes }: Props) {
         />
       ) : (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+          <div className="overflow-x-auto">
           <table className="min-w-full text-left text-sm">
             <thead className="bg-slate-50 text-xs font-semibold uppercase tracking-wide text-slate-500">
               <tr>
@@ -263,6 +279,7 @@ export function ClinicalNotesPanel({ patientId, notes }: Props) {
               ))}
             </tbody>
           </table>
+          </div>
         </div>
       )}
 
