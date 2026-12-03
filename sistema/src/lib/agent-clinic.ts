@@ -612,21 +612,6 @@ export async function bookAppointment(input: {
     }
   }
 
-  const clash = await hasOverlap(doctor.id, startsAt, endsAt, cancelTargetId ?? undefined)
-  if (clash) {
-    const alt = await listAvailableSlots({
-      date: input.date,
-      durationMinutes: duration,
-      doctorId: doctor.id,
-    })
-    return {
-      ok: false as const,
-      error: 'Ese horario ya está ocupado.',
-      conflict: `${patientFullName(clash.patient)} ${formatClinic(clash.startsAt, 'HH:mm')}–${formatClinic(clash.endsAt, 'HH:mm')}`,
-      availableSameDay: alt.slots.slice(0, 6),
-    }
-  }
-
   const actorId = await systemActorId()
   const noteParts = [
     input.reason?.trim(),
@@ -635,9 +620,10 @@ export async function bookAppointment(input: {
   ].filter(Boolean)
 
   const doctorId = patient.doctorId || doctor.id
-  let cancelledIds: number[] = []
+  const { withDoctorScheduleLock, findOverlapInTx } = await import('@/lib/appointment-lock')
 
-  const created = await prisma.$transaction(async (tx) => {
+  const locked = await withDoctorScheduleLock(doctorId, async (tx) => {
+    let cancelledIds: number[] = []
     if (cancelTargetId) {
       await tx.appointment.update({
         where: { id: cancelTargetId },
@@ -657,6 +643,12 @@ export async function bookAppointment(input: {
         },
       })
       cancelledIds = [cancelTargetId]
+    }
+
+    // Re-check overlap DENTRO del lock (evita carrera admin↔WA).
+    const clash = await findOverlapInTx(tx, doctorId, startsAt, endsAt)
+    if (clash) {
+      return { ok: false as const, clash }
     }
 
     const row = await tx.appointment.create({
@@ -691,8 +683,25 @@ export async function bookAppointment(input: {
       },
     })
 
-    return row
+    return { ok: true as const, row, cancelledIds }
   })
+
+  if (!locked.ok) {
+    const alt = await listAvailableSlots({
+      date: input.date,
+      durationMinutes: duration,
+      doctorId: doctor.id,
+    })
+    return {
+      ok: false as const,
+      error: 'Ese horario ya está ocupado.',
+      conflict: `${patientFullName(locked.clash.patient)} ${formatClinic(locked.clash.startsAt, 'HH:mm')}–${formatClinic(locked.clash.endsAt, 'HH:mm')}`,
+      availableSameDay: alt.slots.slice(0, 6),
+    }
+  }
+
+  const created = locked.row
+  const cancelledIds = locked.cancelledIds
 
   try {
     await prisma.patientMedia.updateMany({

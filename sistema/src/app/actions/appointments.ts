@@ -150,42 +150,67 @@ export async function createAppointment(input: z.infer<typeof baseSchema>) {
   })
   if (!patient) throw new Error('Paciente no encontrado.')
 
-  const overlap = await findOverlap(data.doctorId, startsAt, endsAt)
-  if (overlap && !data.forceOverlap) {
-    return { ok: false as const, overlap, warnings: [] as string[] }
-  }
-
   const settings = await getSettings()
   const warnings = outsideWorkWarning(startsAt, endsAt, settings)
+  const { withDoctorScheduleLock, findOverlapInTx } = await import('@/lib/appointment-lock')
 
-  const created = await prisma.appointment.create({
-    data: {
-      patientId: data.patientId,
-      doctorId: data.doctorId,
-      categoryId: data.categoryId ?? null,
-      startsAt,
-      endsAt,
-      status: data.status ?? 'SCHEDULED',
-      isImportant: data.isImportant ?? false,
-      notes: emptyToNull(data.notes),
-      createdById: session.user.id,
-      updatedById: session.user.id,
-    },
+  const locked = await withDoctorScheduleLock(data.doctorId, async (tx) => {
+    if (!data.forceOverlap) {
+      const clash = await findOverlapInTx(tx, data.doctorId, startsAt, endsAt)
+      if (clash) {
+        const nearestSlot = await findNearestSlot(
+          data.doctorId,
+          startsAt,
+          endsAt.getTime() - startsAt.getTime(),
+        )
+        return {
+          ok: false as const,
+          overlap: {
+            id: clash.id,
+            label: `${patientFullName(clash.patient)} · ${formatClinic(clash.startsAt, 'dd/MM HH:mm')}–${formatClinic(clash.endsAt, 'HH:mm')}`,
+            startsAt: clash.startsAt.toISOString(),
+            endsAt: clash.endsAt.toISOString(),
+            nearestSlot,
+          },
+        }
+      }
+    }
+
+    const created = await tx.appointment.create({
+      data: {
+        patientId: data.patientId,
+        doctorId: data.doctorId,
+        categoryId: data.categoryId ?? null,
+        startsAt,
+        endsAt,
+        status: data.status ?? 'SCHEDULED',
+        isImportant: data.isImportant ?? false,
+        notes: emptyToNull(data.notes),
+        createdById: session.user.id,
+        updatedById: session.user.id,
+      },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: session.user.id,
+        action: 'CREATE',
+        entity: 'Appointment',
+        entityId: String(created.id),
+        changes: { patientId: data.patientId, startsAt, endsAt },
+      },
+    })
+
+    return { ok: true as const, id: created.id }
   })
 
-  await prisma.auditLog.create({
-    data: {
-      userId: session.user.id,
-      action: 'CREATE',
-      entity: 'Appointment',
-      entityId: String(created.id),
-      changes: { patientId: data.patientId, startsAt, endsAt },
-    },
-  })
+  if (!locked.ok) {
+    return { ok: false as const, overlap: locked.overlap, warnings: [] as string[] }
+  }
 
   revalidateAgenda()
   revalidatePath(`/pacientes/${data.patientId}/turnos`)
-  return { ok: true as const, id: created.id, warnings, overlap: null }
+  return { ok: true as const, id: locked.id, warnings, overlap: null }
 }
 
 export async function updateAppointment(
@@ -203,45 +228,70 @@ export async function updateAppointment(
   })
   if (!existing) throw new Error('Turno no encontrado.')
 
-  const overlap = await findOverlap(data.doctorId, startsAt, endsAt, id)
-  if (overlap && !data.forceOverlap) {
-    return { ok: false as const, overlap, warnings: [] as string[] }
-  }
-
   const settings = await getSettings()
   const warnings = outsideWorkWarning(startsAt, endsAt, settings)
   const prevStatus = existing.status
   const nextStatus = data.status ?? existing.status
+  const { withDoctorScheduleLock, findOverlapInTx } = await import('@/lib/appointment-lock')
 
-  await prisma.appointment.update({
-    where: { id },
-    data: {
-      patientId: data.patientId,
-      doctorId: data.doctorId,
-      categoryId: data.categoryId ?? null,
-      startsAt,
-      endsAt,
-      status: nextStatus,
-      isImportant: data.isImportant ?? false,
-      notes: emptyToNull(data.notes),
-      updatedById: session.user.id,
-    },
-  })
+  const locked = await withDoctorScheduleLock(data.doctorId, async (tx) => {
+    if (!data.forceOverlap) {
+      const clash = await findOverlapInTx(tx, data.doctorId, startsAt, endsAt, id)
+      if (clash) {
+        const nearestSlot = await findNearestSlot(
+          data.doctorId,
+          startsAt,
+          endsAt.getTime() - startsAt.getTime(),
+        )
+        return {
+          ok: false as const,
+          overlap: {
+            id: clash.id,
+            label: `${patientFullName(clash.patient)} · ${formatClinic(clash.startsAt, 'dd/MM HH:mm')}–${formatClinic(clash.endsAt, 'HH:mm')}`,
+            startsAt: clash.startsAt.toISOString(),
+            endsAt: clash.endsAt.toISOString(),
+            nearestSlot,
+          },
+        }
+      }
+    }
 
-  await prisma.auditLog.create({
-    data: {
-      userId: session.user.id,
-      action: 'UPDATE',
-      entity: 'Appointment',
-      entityId: String(id),
-      changes: {
+    await tx.appointment.update({
+      where: { id },
+      data: {
+        patientId: data.patientId,
+        doctorId: data.doctorId,
+        categoryId: data.categoryId ?? null,
         startsAt,
         endsAt,
         status: nextStatus,
-        ...(prevStatus !== nextStatus ? { statusFrom: prevStatus } : {}),
+        isImportant: data.isImportant ?? false,
+        notes: emptyToNull(data.notes),
+        updatedById: session.user.id,
       },
-    },
+    })
+
+    await tx.auditLog.create({
+      data: {
+        userId: session.user.id,
+        action: 'UPDATE',
+        entity: 'Appointment',
+        entityId: String(id),
+        changes: {
+          startsAt,
+          endsAt,
+          status: nextStatus,
+          ...(prevStatus !== nextStatus ? { statusFrom: prevStatus } : {}),
+        },
+      },
+    })
+
+    return { ok: true as const, id }
   })
+
+  if (!locked.ok) {
+    return { ok: false as const, overlap: locked.overlap, warnings: [] as string[] }
+  }
 
   revalidateAgenda()
   revalidatePath(`/pacientes/${data.patientId}/turnos`)
