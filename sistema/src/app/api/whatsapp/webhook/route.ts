@@ -1,7 +1,8 @@
 import { after, NextResponse } from 'next/server'
 import { ensureSiteSeed } from '@/lib/site-seed'
 import { isProductionRuntime, siteEnv } from '@/lib/site-env'
-import { handleWhatsAppWebhookBody, verifyWhatsAppWebhook } from '@/lib/whatsapp'
+import { processWhatsAppInboundQueue, verifyWhatsAppWebhook } from '@/lib/whatsapp'
+import { enqueueWhatsAppInboundFromBody } from '@/lib/whatsapp-inbound'
 import { verifyWhatsAppSignature } from '@/lib/whatsapp-signature'
 
 export async function GET(req: Request) {
@@ -36,11 +37,20 @@ export async function POST(req: Request) {
     body = null
   }
 
-  // ACK 200 a Meta; procesar después con after() para no cortar Gemini/WA.
+  // Persist inbox ANTES del ACK: si falla la DB, 500 → Meta reintenta.
+  let enqueued: string[] = []
+  try {
+    enqueued = await enqueueWhatsAppInboundFromBody(body)
+  } catch (err) {
+    console.error('[whatsapp] enqueue before ACK failed', err)
+    return new NextResponse('Persist failed', { status: 500 })
+  }
+
+  // ACK 200; procesar cola en after() (Gemini puede tardar).
   after(async () => {
     try {
       await ensureSiteSeed()
-      await handleWhatsAppWebhookBody(body)
+      await processWhatsAppInboundQueue(enqueued)
     } catch (err) {
       console.error('[whatsapp] webhook error', err)
     }

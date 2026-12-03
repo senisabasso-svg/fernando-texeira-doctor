@@ -318,16 +318,20 @@ model ChatLog {
   @@index([sessionId])
 }
 
-/// Dedup de webhooks Meta: un wamid se procesa una sola vez.
+/// Inbox WhatsApp: persistir antes del ACK; dedup por wamid; reintento si quedó pending.
 model WhatsAppInbound {
-  wamid       String    @id
-  phone       String?
-  status      String    @default("processing") // processing | done | failed
-  createdAt   DateTime  @default(now())
-  processedAt DateTime?
+  wamid         String    @id
+  phone         String?
+  phoneNumberId String?
+  /// Snapshot del mensaje Meta (text/image/…) para procesar offline del body HTTP.
+  payload       Json?
+  status        String    @default("pending") // pending | processing | done | failed
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @updatedAt
+  processedAt   DateTime?
 
   @@index([phone, createdAt])
-  @@index([status])
+  @@index([status, createdAt])
 }
 
 model KnowledgeChunk {

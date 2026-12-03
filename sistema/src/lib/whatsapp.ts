@@ -3,9 +3,11 @@ import { generateClinicReply } from '@/lib/gemini'
 import { saveWhatsAppPatientMedia } from '@/lib/patient-media'
 import { siteEnv } from '@/lib/site-env'
 import {
-  claimWhatsAppWamid,
   finishWhatsAppWamid,
+  markWhatsAppInboundProcessing,
+  takeWhatsAppInboundJobs,
   withWhatsAppPhoneLock,
+  type WaInboundPayload,
 } from '@/lib/whatsapp-inbound'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
@@ -13,7 +15,7 @@ const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 type WaTextMessage = {
   from: string
   id: string
-  timestamp: string
+  timestamp?: string
   type: string
   text?: { body: string }
   image?: {
@@ -22,18 +24,6 @@ type WaTextMessage = {
     caption?: string
     sha256?: string
   }
-}
-
-type WaChangeValue = {
-  messaging_product?: string
-  metadata?: { phone_number_id?: string; display_phone_number?: string }
-  messages?: WaTextMessage[]
-  statuses?: unknown[]
-}
-
-type WaChange = {
-  field?: string
-  value?: WaChangeValue
 }
 
 export function verifyWhatsAppWebhook(url: URL) {
@@ -46,99 +36,113 @@ export function verifyWhatsAppWebhook(url: URL) {
   return null
 }
 
-export async function handleWhatsAppWebhookBody(body: unknown) {
-  const values = extractMessageValues(body)
+/** Procesa la cola persistida (nuevos + pending/stale). */
+export async function processWhatsAppInboundQueue(preferWamids: string[] = []) {
+  const jobs = await takeWhatsAppInboundJobs(preferWamids)
   console.log(
-    `[whatsapp] webhook POST values=${values.length} token=${Boolean(siteEnv.whatsappToken)} phoneId=${Boolean(siteEnv.whatsappPhoneNumberId)}`,
+    `[whatsapp] process queue jobs=${jobs.length} prefer=${preferWamids.length} token=${Boolean(siteEnv.whatsappToken)}`,
   )
 
-  for (const value of values) {
-    const messages = value.messages ?? []
-    if (!messages.length) {
-      if (value.statuses?.length) console.log('[whatsapp] status update ignored')
+  for (const job of jobs) {
+    const payload = job.payload as WaInboundPayload | null
+    const message = (payload?.message ?? null) as WaTextMessage | null
+    const phone = job.phone || message?.from || ''
+    const phoneNumberId =
+      job.phoneNumberId ||
+      payload?.phoneNumberId ||
+      siteEnv.whatsappPhoneNumberId ||
+      ''
+
+    if (!message || !phone) {
+      console.warn(`[whatsapp] job sin payload/phone wamid=${job.wamid}`)
+      await finishWhatsAppWamid(job.wamid, 'failed')
       continue
     }
 
-    const phoneNumberId = siteEnv.whatsappPhoneNumberId || value.metadata?.phone_number_id || ''
-
-    for (const msg of messages) {
-      const from = msg.from
-      const sessionId = `wa:${from}`
-      const wamid = msg.id || ''
-
-      const claimed = await claimWhatsAppWamid(wamid, from)
-      if (!claimed) continue
-
-      try {
-        await withWhatsAppPhoneLock(from, async () => {
-          if (msg.type === 'text' && msg.text?.body?.trim()) {
-            await handleInbound({
-              from,
-              sessionId,
-              phoneNumberId,
-              userText: msg.text.body.trim(),
-              logQuestion: msg.text.body.trim(),
-            })
-            return
-          }
-
-          if (msg.type === 'image' && msg.image?.id) {
-            const caption = msg.image.caption?.trim() || ''
-            console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
-            try {
-              const image = await downloadWhatsAppImage(msg.image.id)
-              try {
-                await saveWhatsAppPatientMedia({
-                  fromPhone: from,
-                  image,
-                  caption,
-                  waMessageId: msg.id,
-                  sessionId,
-                })
-              } catch (persistErr) {
-                console.error('[whatsapp] failed to persist image in DB', persistErr)
-              }
-              await handleInbound({
-                from,
-                sessionId,
-                phoneNumberId,
-                userText: caption || 'Te mando esta foto',
-                logQuestion: caption ? `[foto] ${caption}` : '[foto]',
-                image,
-              })
-            } catch (err) {
-              console.error('[whatsapp] image download failed', err)
-              const reply =
-                'No pude ver bien esa imagen. ¿Podés mandarla de nuevo un poco más clara o contarme qué te preocupa? También podés pedir turno para evaluación.'
-              await prisma.chatLog.create({
-                data: {
-                  question: caption ? `[foto] ${caption}` : '[foto]',
-                  answer: `[error] ${reply}`,
-                  sessionId,
-                },
-              })
-              if (siteEnv.whatsappToken && phoneNumberId) {
-                await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
-              }
-            }
-            return
-          }
-
-          console.log(`[whatsapp] skip unsupported type=${msg.type}`)
-          if (siteEnv.whatsappToken && phoneNumberId && from) {
-            await sendWhatsAppText({
-              phoneNumberId,
-              to: from,
-              body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
-            })
-          }
+    try {
+      await markWhatsAppInboundProcessing(job.wamid)
+      await withWhatsAppPhoneLock(phone, async () => {
+        await dispatchInboundMessage({
+          msg: { ...message, from: phone, id: job.wamid },
+          phoneNumberId,
         })
-        await finishWhatsAppWamid(wamid, 'done')
-      } catch (err) {
-        console.error('[whatsapp] inbound processing failed', wamid, err)
-        await finishWhatsAppWamid(wamid, 'failed')
+      })
+      await finishWhatsAppWamid(job.wamid, 'done')
+    } catch (err) {
+      console.error('[whatsapp] inbound processing failed', job.wamid, err)
+      await finishWhatsAppWamid(job.wamid, 'failed')
+    }
+  }
+}
+
+async function dispatchInboundMessage(input: {
+  msg: WaTextMessage
+  phoneNumberId: string
+}) {
+  const { msg, phoneNumberId } = input
+  const from = msg.from
+  const sessionId = `wa:${from}`
+
+  if (msg.type === 'text' && msg.text?.body?.trim()) {
+    await handleInbound({
+      from,
+      sessionId,
+      phoneNumberId,
+      userText: msg.text.body.trim(),
+      logQuestion: msg.text.body.trim(),
+    })
+    return
+  }
+
+  if (msg.type === 'image' && msg.image?.id) {
+    const caption = msg.image.caption?.trim() || ''
+    console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
+    try {
+      const image = await downloadWhatsAppImage(msg.image.id)
+      try {
+        await saveWhatsAppPatientMedia({
+          fromPhone: from,
+          image,
+          caption,
+          waMessageId: msg.id,
+          sessionId,
+        })
+      } catch (persistErr) {
+        console.error('[whatsapp] failed to persist image in DB', persistErr)
+      }
+      await handleInbound({
+        from,
+        sessionId,
+        phoneNumberId,
+        userText: caption || 'Te mando esta foto',
+        logQuestion: caption ? `[foto] ${caption}` : '[foto]',
+        image,
+      })
+    } catch (err) {
+      console.error('[whatsapp] image download failed', err)
+      const reply =
+        'No pude ver bien esa imagen. ¿Podés mandarla de nuevo un poco más clara o contarme qué te preocupa? También podés pedir turno para evaluación.'
+      await prisma.chatLog.create({
+        data: {
+          question: caption ? `[foto] ${caption}` : '[foto]',
+          answer: `[error] ${reply}`,
+          sessionId,
+        },
+      })
+      if (siteEnv.whatsappToken && phoneNumberId) {
+        await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
       }
     }
+    return
+  }
+
+  console.log(`[whatsapp] skip unsupported type=${msg.type}`)
+  if (siteEnv.whatsappToken && phoneNumberId && from) {
+    await sendWhatsAppText({
+      phoneNumberId,
+      to: from,
+      body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
+    })
   }
 }
 
@@ -242,24 +246,6 @@ async function loadWhatsAppHistory(sessionId: string) {
     if (row.answer?.trim()) history.push({ role: 'model', text: row.answer })
   }
   return history
-}
-
-function extractMessageValues(body: unknown): WaChangeValue[] {
-  if (!body || typeof body !== 'object') return []
-
-  const root = body as {
-    object?: string
-    entry?: Array<{ changes?: WaChange[] }>
-    field?: string
-    value?: WaChangeValue
-  }
-
-  const fromEntry =
-    root.entry?.flatMap((e) => e.changes ?? []).map((c) => c.value).filter(Boolean) ?? []
-
-  if (fromEntry.length) return fromEntry as WaChangeValue[]
-  if (root.field === 'messages' && root.value) return [root.value]
-  return []
 }
 
 async function sendWhatsAppText(input: {
