@@ -9,4 +9,11 @@ export async function register() {
     // En prod no tragar el error: secretos/seed rotos deben tumbar el boot.
     if (isProductionRuntime()) throw err
   }
+
+  try {
+    const { ensureAgendaCategoryColors } = await import('@/lib/sync-appointment-category-colors')
+    await ensureAgendaCategoryColors()
+  } catch (err) {
+    console.error('[instrumentation] agenda category colors sync failed', err)
+  }
 }

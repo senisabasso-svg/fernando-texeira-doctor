@@ -1,6 +1,6 @@
 'use client'
 
-import { useMemo, useState, useTransition } from 'react'
+import { useMemo, useState, useTransition, type CSSProperties } from 'react'
 import { useRouter, useSearchParams } from 'next/navigation'
 import {
   addDays,
@@ -25,6 +25,7 @@ import {
 import { ConfirmDialog } from './confirm-dialog'
 import { rescheduleAppointment } from '@/app/actions/appointments'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
+import { AGENDA_COLOR_LEGEND, contrastTextOn } from '@/lib/appointment-category-colors'
 import { parseTimeToMinutes, minutesToTime } from '@/lib/settings'
 
 export type CalendarView = 'month' | 'week' | 'day' | 'list'
@@ -56,10 +57,18 @@ type Props = {
 }
 
 function eventClasses(a: CalendarAppointment) {
-  const base = 'rounded px-1.5 py-0.5 text-left text-[11px] leading-tight'
+  const base = 'rounded px-1.5 py-0.5 text-left text-[11px] font-medium leading-tight shadow-sm'
   if (a.status === 'CANCELLED') return `${base} opacity-50 line-through`
   if (a.status === 'NO_SHOW') return `${base} border border-dashed border-slate-700`
   return base
+}
+
+function eventStyle(a: CalendarAppointment): CSSProperties {
+  const bg = a.category?.color ?? '#64748b'
+  return {
+    backgroundColor: bg,
+    color: contrastTextOn(bg),
+  }
 }
 
 function eventLabel(a: CalendarAppointment) {
@@ -310,6 +319,19 @@ export function CalendarBoard({
         </div>
       </div>
 
+      <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-b border-slate-100 px-3 py-2">
+        {AGENDA_COLOR_LEGEND.map((item) => (
+          <span key={item.label} className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
+            <span
+              className="h-3 w-3 shrink-0 rounded-sm border border-black/10 shadow-sm"
+              style={{ backgroundColor: item.color }}
+              aria-hidden
+            />
+            {item.label}
+          </span>
+        ))}
+      </div>
+
       {!compact && (
         <div className="flex flex-wrap gap-2 border-b border-slate-100 p-3">
           <select
@@ -396,11 +418,11 @@ export function CalendarBoard({
                           if (e.key === 'Enter') setDialog({ mode: 'edit', appointment: a })
                         }}
                         className={eventClasses(a)}
-                        style={{ backgroundColor: `${a.category?.color ?? '#64748b'}33`, color: '#0f172a' }}
+                        style={eventStyle(a)}
                       >
                         <span className="inline-flex items-center gap-1">
-                          {a.status === 'ATTENDED' && <Check className="h-3 w-3 text-emerald-700" />}
-                          {a.isImportant && <span className="text-amber-600">★</span>}
+                          {a.status === 'ATTENDED' && <Check className="h-3 w-3 shrink-0 opacity-90" />}
+                          {a.isImportant && <span className="shrink-0">★</span>}
                           <span className="truncate">{eventLabel(a)}</span>
                         </span>
                       </div>
@@ -482,13 +504,11 @@ export function CalendarBoard({
                               setDialog({ mode: 'edit', appointment: a })
                             }}
                             className={eventClasses(a)}
-                            style={{
-                              backgroundColor: `${a.category?.color ?? '#64748b'}55`,
-                            }}
+                            style={eventStyle(a)}
                           >
                             <span className="inline-flex items-center gap-1">
-                              {a.status === 'ATTENDED' && <Check className="h-3 w-3" />}
-                              {a.isImportant && <span>★</span>}
+                              {a.status === 'ATTENDED' && <Check className="h-3 w-3 shrink-0 opacity-90" />}
+                              {a.isImportant && <span className="shrink-0">★</span>}
                               <span className="truncate">{eventLabel(a)}</span>
                             </span>
                           </div>

@@ -2,6 +2,7 @@ import { PrismaClient, Role } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { DEFAULT_ASSETS } from '../src/lib/default-assets'
 import { DEFAULT_KNOWLEDGE } from '../src/clinic/defaultKnowledge'
+import { FERTEX_CATEGORY_COLORS } from '../src/lib/appointment-category-colors'
 import {
   isInsecureSecret,
   isProductionRuntime,
@@ -11,23 +12,9 @@ import {
 
 const prisma = new PrismaClient()
 
-const APPOINTMENT_CATEGORIES: Array<{ name: string; color: string }> = [
-  { name: 'Primera vez', color: '#FF751A' },
-  { name: 'Entrevista', color: '#9933FF' },
-  { name: 'Profilaxis', color: '#FF0000' },
-  { name: 'Carie', color: '#B0E0E6' },
-  { name: 'Extracción', color: '#454545' },
-  { name: 'Muela de juicio', color: '#8B4513' },
-  { name: 'Cirugía', color: '#008080' },
-  { name: 'Ortodoncia', color: '#00FFFF' },
-  { name: 'Retira ortodoncia', color: '#7B68EE' },
-  { name: 'Contención', color: '#00FA9A' },
-  { name: 'Cementado', color: '#E600E6' },
-  { name: 'Tratamiento de conducto', color: '#248F24' },
-  { name: 'Prótesis', color: '#D2B48C' },
-  { name: 'Corona', color: '#D87093' },
-  { name: 'Blanqueamiento', color: '#5CD65C' },
-]
+const APPOINTMENT_CATEGORIES: Array<{ name: string; color: string }> = FERTEX_CATEGORY_COLORS.map(
+  ({ name, color }) => ({ name, color }),
+)
 
 const PROCEDURES = [
   'Ortodoncia mensual',

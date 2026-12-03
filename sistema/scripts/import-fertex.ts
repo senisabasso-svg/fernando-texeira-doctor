@@ -5,12 +5,13 @@
 import { PrismaClient, AppointmentStatus } from '@prisma/client'
 import fs from 'node:fs'
 import path from 'node:path'
+import { colorForCategoryName } from '../src/lib/appointment-category-colors'
 
 const prisma = new PrismaClient()
 
 const DATA = path.resolve(__dirname, '../../scripts/fertex-data')
 
-const CATEGORY_COLORS = [
+const FALLBACK_CATEGORY_COLORS = [
   '#FF751A',
   '#9933FF',
   '#FF0000',
@@ -128,7 +129,8 @@ async function main() {
   const categoryByName = new Map<string, number>()
   for (let i = 0; i < catNames.length; i++) {
     const name = catNames[i]!
-    const color = CATEGORY_COLORS[i % CATEGORY_COLORS.length]!
+    const color =
+      colorForCategoryName(name) ?? FALLBACK_CATEGORY_COLORS[i % FALLBACK_CATEGORY_COLORS.length]!
     const row = await prisma.appointmentCategory.create({
       data: { name, color, isActive: true },
     })
