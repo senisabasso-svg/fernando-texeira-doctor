@@ -599,7 +599,8 @@ export function CalendarBoard({
                 <li key={a.id}>
                   <button
                     type="button"
-                    className="w-full rounded-lg border border-slate-200 px-3 py-2 text-left text-sm hover:bg-slate-50"
+                    className={`${eventClasses(a)} w-full px-3 py-2 text-sm`}
+                    style={eventStyle(a)}
                     onClick={() => {
                       setDayPopover(null)
                       setDialog({ mode: 'edit', appointment: a })
