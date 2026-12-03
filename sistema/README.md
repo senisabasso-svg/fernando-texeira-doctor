@@ -2,9 +2,9 @@
 
 App **Next.js 15** = **único backend y única base**:
 
-- Panel interno: agenda, pacientes, facturación (`/login`)
+- Panel interno: agenda, pacientes, facturación, Agente (`/login`)
 - APIs de la web pública: chat Gemini, WhatsApp, knowledge, assets
-- `/admin` de la landing sigue usando JWT (`/api/auth/login`)
+- El `/admin` de la landing Vite fue retirado; historial/params del agente viven en `/agente`
 
 La carpeta `server/` quedó **deprecada**.
 
