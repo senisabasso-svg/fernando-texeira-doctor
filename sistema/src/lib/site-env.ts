@@ -81,6 +81,8 @@ export const siteEnv = {
   whatsappToken: (process.env.WHATSAPP_TOKEN ?? '').trim(),
   whatsappPhoneNumberId: (process.env.WHATSAPP_PHONE_NUMBER_ID ?? '').trim(),
   whatsappApiBase: (process.env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v21.0').trim(),
+  /** App Secret de Meta (Settings → Basic). Firma del webhook; no es el token de envío. */
+  whatsappAppSecret: (process.env.WHATSAPP_APP_SECRET ?? '').trim(),
 }
 
 /**
