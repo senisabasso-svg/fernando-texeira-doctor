@@ -10,6 +10,7 @@ import type { Role } from '@prisma/client'
 import { filterNavForRole } from '@/lib/nav'
 import { ROLE_LABELS } from '@/lib/roles'
 import { AdminAssistantFab } from '@/components/admin-assistant-fab'
+import { DevNoticeModal } from '@/components/dev-notice-modal'
 
 type Props = {
   user: { name: string; email: string; role: Role }
@@ -259,6 +260,7 @@ export function AppShell({ user, children }: Props) {
         <main className="flex-1 px-3 py-4 sm:px-6 sm:py-6">{children}</main>
       </div>
 
+      <DevNoticeModal />
       {user.role === 'ADMIN' && <AdminAssistantFab />}
     </div>
   )
