@@ -66,16 +66,25 @@ export function AppShell({ user, children }: Props) {
         )}
       >
         <div className={clsx('border-b border-slate-800 px-3 py-4', collapsed && 'px-2')}>
-          {!collapsed ? (
-            <>
-              <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-300">
-                Sistema
-              </p>
-              <p className="mt-1 text-sm font-semibold leading-snug">Consultorio</p>
-            </>
-          ) : (
-            <p className="text-center text-xs font-bold text-teal-300">SC</p>
-          )}
+          <Link href="/" className={clsx('flex items-center gap-2.5', collapsed && 'justify-center')}>
+            {/* eslint-disable-next-line @next/next/no-img-element */}
+            <img
+              src="/logo-consultorio.png"
+              alt="Consultorio Dr. Fernando Texeira"
+              className={clsx(
+                'rounded-md bg-white object-contain p-1 shadow-sm',
+                collapsed ? 'h-9 w-9' : 'h-10 w-10',
+              )}
+            />
+            {!collapsed && (
+              <div className="min-w-0">
+                <p className="text-[11px] font-semibold uppercase tracking-wide text-teal-300">
+                  Sistema
+                </p>
+                <p className="truncate text-sm font-semibold leading-snug">Consultorio</p>
+              </div>
+            )}
+          </Link>
         </div>
 
         <nav className="flex-1 overflow-y-auto px-2 py-3">
