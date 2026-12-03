@@ -93,15 +93,19 @@ async function ensureUser(input: {
 }
 
 async function main() {
-  const adminPassword = resolveSeedAdminPassword()
-
-  const admin = await ensureUser({
-    email: 'admin@consultorio.local',
-    name: 'Administrador',
-    role: Role.ADMIN,
-    password: adminPassword,
-    allowCreateInProduction: true,
+  // En Railway el seed corre en cada start: si el ADMIN ya existe, no exigir password de seed.
+  const existingAdmin = await prisma.user.findUnique({
+    where: { email: 'admin@consultorio.local' },
   })
+  const admin =
+    existingAdmin ??
+    (await ensureUser({
+      email: 'admin@consultorio.local',
+      name: 'Administrador',
+      role: Role.ADMIN,
+      password: resolveSeedAdminPassword(),
+      allowCreateInProduction: true,
+    }))
   if (!admin) {
     throw new Error('[seed] No hay User ADMIN y no se pudo crear')
   }

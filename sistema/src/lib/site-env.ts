@@ -52,8 +52,12 @@ function resolveJwtSecret(): string {
   return fromEnv || DEV_JWT_FALLBACK
 }
 
+function envTrim(name: string): string {
+  return (process.env[name] ?? '').trim()
+}
+
 function resolveAdminPassword(): string {
-  const fromEnv = process.env.ADMIN_PASSWORD
+  const fromEnv = envTrim('ADMIN_PASSWORD')
   if (isProductionRuntime()) {
     if (!fromEnv) {
       throw new Error('Missing env var: ADMIN_PASSWORD — obligatorio en producción')
@@ -79,15 +83,25 @@ export const siteEnv = {
   whatsappApiBase: (process.env.WHATSAPP_API_BASE ?? 'https://graph.facebook.com/v21.0').trim(),
 }
 
-/** Para seed / checks fuera del objeto siteEnv (evita defaults silenciosos). */
+/**
+ * Password para crear User ADMIN en seed.
+ * - `""` cuenta como no seteado (Railway a veces deja la var vacía).
+ * - Si `SEED_ADMIN_PASSWORD` sigue en Admin123! pero `ADMIN_PASSWORD` es fuerte → usa ADMIN.
+ */
 export function resolveSeedAdminPassword(): string {
-  const fromEnv = process.env.SEED_ADMIN_PASSWORD ?? process.env.ADMIN_PASSWORD
+  const seed = envTrim('SEED_ADMIN_PASSWORD')
+  const admin = envTrim('ADMIN_PASSWORD')
   if (isProductionRuntime()) {
-    if (!fromEnv) {
-      throw new Error('Missing env var: SEED_ADMIN_PASSWORD (o ADMIN_PASSWORD) — obligatorio en producción')
+    const seedOk = seed && !isInsecureSecret(seed) && seed.length >= MIN_PROD_PASSWORD_LEN
+    const chosen = seedOk ? seed : admin
+    if (!chosen) {
+      throw new Error('Missing env var: SEED_ADMIN_PASSWORD (o ADMIN_PASSWORD) — obligatorio al crear admin')
     }
-    assertProdSecret('SEED_ADMIN_PASSWORD', fromEnv, MIN_PROD_PASSWORD_LEN)
-    return fromEnv
+    assertProdSecret(seedOk ? 'SEED_ADMIN_PASSWORD' : 'ADMIN_PASSWORD', chosen, MIN_PROD_PASSWORD_LEN)
+    if (seed && !seedOk) {
+      console.warn('[site-env] SEED_ADMIN_PASSWORD inseguro/vacío; usando ADMIN_PASSWORD')
+    }
+    return chosen
   }
-  return fromEnv || DEV_ADMIN_PASSWORD
+  return seed || admin || DEV_ADMIN_PASSWORD
 }
