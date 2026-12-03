@@ -41,6 +41,8 @@ model User {
   updatedAppointments Appointment[] @relation("AppointmentUpdatedBy")
   createdPayments     Payment[]     @relation("PaymentCreatedBy")
   updatedPayments     Payment[]     @relation("PaymentUpdatedBy")
+  createdClinicalNotes ClinicalNote[] @relation("ClinicalNoteCreatedBy")
+  updatedClinicalNotes ClinicalNote[] @relation("ClinicalNoteUpdatedBy")
 
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
@@ -69,9 +71,10 @@ model Patient {
   doctorId String
   doctor   User   @relation("AssignedDoctor", fields: [doctorId], references: [id])
 
-  appointments Appointment[]
-  payments     Payment[]
-  media        PatientMedia[]
+  appointments   Appointment[]
+  payments       Payment[]
+  media          PatientMedia[]
+  clinicalNotes  ClinicalNote[]
 
   createdById String?
   createdBy   User?   @relation("PatientCreatedBy", fields: [createdById], references: [id])
@@ -86,6 +89,34 @@ model Patient {
   @@index([documentId])
   @@index([phone])
   @@index([doctorId])
+}
+
+/// Entradas de historia clínica (paridad Fertex: fecha + descripción libre).
+model ClinicalNote {
+  id          Int      @id @default(autoincrement())
+  patientId   Int
+  patient     Patient  @relation(fields: [patientId], references: [id])
+
+  /// Día clínico (civil).
+  notedAt     DateTime @db.Date
+  description String   @db.Text
+  /// URL opcional de imagen adjunta (fase 1: URL; binario luego).
+  imageUrl    String?
+
+  /// Id externo Fertex (medical_history.id) para import idempotente.
+  externalId  String?  @unique
+
+  createdById String?
+  createdBy   User?    @relation("ClinicalNoteCreatedBy", fields: [createdById], references: [id])
+  updatedById String?
+  updatedBy   User?    @relation("ClinicalNoteUpdatedBy", fields: [updatedById], references: [id])
+
+  deletedAt   DateTime?
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@index([patientId, notedAt])
+  @@index([notedAt])
 }
 
 // ── TURNOS ───────────────────────────────────────────────────────────────────

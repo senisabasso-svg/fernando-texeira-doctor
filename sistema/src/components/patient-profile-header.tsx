@@ -14,13 +14,14 @@ type Props = {
     doctor: { name: string }
   }
   balance: number
-  activeTab: 'datos' | 'turnos' | 'pagos' | 'fotos'
+  activeTab: 'datos' | 'historia' | 'turnos' | 'pagos' | 'fotos'
 }
 
 export function PatientProfileHeader({ patient, balance, activeTab }: Props) {
   const age = calcAge(patient.birthDate)
   const tabs = [
     { key: 'datos' as const, href: `/pacientes/${patient.id}`, label: 'Datos' },
+    { key: 'historia' as const, href: `/pacientes/${patient.id}/historia`, label: 'Historia' },
     { key: 'turnos' as const, href: `/pacientes/${patient.id}/turnos`, label: 'Turnos' },
     { key: 'pagos' as const, href: `/pacientes/${patient.id}/pagos`, label: 'Pagos' },
     { key: 'fotos' as const, href: `/pacientes/${patient.id}/fotos`, label: 'Fotos' },
