@@ -2,6 +2,12 @@ import { PrismaClient, Role } from '@prisma/client'
 import bcrypt from 'bcryptjs'
 import { DEFAULT_ASSETS } from '../src/lib/default-assets'
 import { DEFAULT_KNOWLEDGE } from '../src/clinic/defaultKnowledge'
+import {
+  isInsecureSecret,
+  isProductionRuntime,
+  resolveSeedAdminPassword,
+  siteEnv,
+} from '../src/lib/site-env'
 
 const prisma = new PrismaClient()
 
@@ -51,48 +57,73 @@ const EXPENSE_CATEGORIES = [
   'Otros',
 ]
 
+async function ensureUser(input: {
+  email: string
+  name: string
+  role: Role
+  password: string
+  specialty?: string
+  licenseId?: string
+  phone?: string
+  allowCreateInProduction: boolean
+}) {
+  const existing = await prisma.user.findUnique({ where: { email: input.email } })
+  if (existing) return existing
+
+  if (isProductionRuntime() && !input.allowCreateInProduction) {
+    console.warn(`[seed] Skip create ${input.email} en producción (sin passwords demo).`)
+    return null
+  }
+  if (isProductionRuntime() && isInsecureSecret(input.password)) {
+    throw new Error(`[seed] Password inseguro para crear ${input.email} en producción`)
+  }
+
+  return prisma.user.create({
+    data: {
+      email: input.email,
+      passwordHash: await bcrypt.hash(input.password, 12),
+      name: input.name,
+      role: input.role,
+      specialty: input.specialty,
+      licenseId: input.licenseId,
+      phone: input.phone,
+      isActive: true,
+    },
+  })
+}
+
 async function main() {
-  const adminPassword = process.env.SEED_ADMIN_PASSWORD ?? 'Admin123!'
-  const passwordHash = await bcrypt.hash(adminPassword, 12)
+  const adminPassword = resolveSeedAdminPassword()
 
-  const admin = await prisma.user.upsert({
-    where: { email: 'admin@consultorio.local' },
-    update: {},
-    create: {
-      email: 'admin@consultorio.local',
-      passwordHash,
-      name: 'Administrador',
-      role: Role.ADMIN,
-      isActive: true,
-    },
+  const admin = await ensureUser({
+    email: 'admin@consultorio.local',
+    name: 'Administrador',
+    role: Role.ADMIN,
+    password: adminPassword,
+    allowCreateInProduction: true,
+  })
+  if (!admin) {
+    throw new Error('[seed] No hay User ADMIN y no se pudo crear')
+  }
+
+  // Demos solo en local. En prod: no crear con Doctor123!/Asistente123!.
+  const doctor = await ensureUser({
+    email: 'doctor@consultorio.local',
+    name: 'Dr. Fernando Texeira Núñez',
+    role: Role.DOCTOR,
+    password: process.env.SEED_DOCTOR_PASSWORD ?? 'Doctor123!',
+    specialty: 'Odontólogo · Ortodoncista · Implantólogo',
+    licenseId: '—',
+    phone: '47334971',
+    allowCreateInProduction: Boolean(process.env.SEED_DOCTOR_PASSWORD),
   })
 
-  const doctorPassword = await bcrypt.hash('Doctor123!', 12)
-  const doctor = await prisma.user.upsert({
-    where: { email: 'doctor@consultorio.local' },
-    update: {},
-    create: {
-      email: 'doctor@consultorio.local',
-      passwordHash: doctorPassword,
-      name: 'Dr. Fernando Texeira Núñez',
-      role: Role.DOCTOR,
-      specialty: 'Odontólogo · Ortodoncista · Implantólogo',
-      licenseId: '—',
-      phone: '47334971',
-      isActive: true,
-    },
-  })
-
-  await prisma.user.upsert({
-    where: { email: 'asistente@consultorio.local' },
-    update: {},
-    create: {
-      email: 'asistente@consultorio.local',
-      passwordHash: await bcrypt.hash('Asistente123!', 12),
-      name: 'Asistente',
-      role: Role.ASSISTANT,
-      isActive: true,
-    },
+  await ensureUser({
+    email: 'asistente@consultorio.local',
+    name: 'Asistente',
+    role: Role.ASSISTANT,
+    password: process.env.SEED_ASSISTANT_PASSWORD ?? 'Asistente123!',
+    allowCreateInProduction: Boolean(process.env.SEED_ASSISTANT_PASSWORD),
   })
 
   for (const cat of APPOINTMENT_CATEGORIES) {
@@ -139,16 +170,29 @@ async function main() {
   })
 
   // Web pública / chat (ex server/)
-  const siteAdminEmail = (process.env.ADMIN_EMAIL ?? 'admin@consultorio.local').toLowerCase()
-  const siteAdminPassword = process.env.ADMIN_PASSWORD ?? adminPassword
-  await prisma.siteAdmin.upsert({
-    where: { email: siteAdminEmail },
-    update: {},
-    create: {
-      email: siteAdminEmail,
-      passwordHash: await bcrypt.hash(siteAdminPassword, 10),
-    },
-  })
+  const siteAdminEmail = siteEnv.adminEmail.toLowerCase()
+  const siteAdminPassword = siteEnv.adminPassword
+  const existingSiteAdmin = await prisma.siteAdmin.findUnique({ where: { email: siteAdminEmail } })
+  if (!existingSiteAdmin) {
+    if (isProductionRuntime() && isInsecureSecret(siteAdminPassword)) {
+      throw new Error('[seed] No se crea SiteAdmin con password inseguro en producción')
+    }
+    await prisma.siteAdmin.create({
+      data: {
+        email: siteAdminEmail,
+        passwordHash: await bcrypt.hash(siteAdminPassword, 10),
+      },
+    })
+  } else if (process.env.ADMIN_PASSWORD && !isInsecureSecret(siteAdminPassword)) {
+    const matches = await bcrypt.compare(siteAdminPassword, existingSiteAdmin.passwordHash)
+    if (!matches) {
+      await prisma.siteAdmin.update({
+        where: { id: existingSiteAdmin.id },
+        data: { passwordHash: await bcrypt.hash(siteAdminPassword, 10) },
+      })
+      console.log(`[seed] SiteAdmin password synced from ADMIN_PASSWORD`)
+    }
+  }
 
   for (const asset of DEFAULT_ASSETS) {
     await prisma.siteAsset.upsert({
@@ -175,11 +219,17 @@ async function main() {
   }
 
   console.log('Seed OK')
-  console.log(`  Admin sistema:    admin@consultorio.local / ${adminPassword}`)
-  console.log(`  Admin web /admin: ${siteAdminEmail} / ${siteAdminPassword}`)
-  console.log('  Doctor:   doctor@consultorio.local / Doctor123!')
-  console.log('  Asistente: asistente@consultorio.local / Asistente123!')
-  console.log(`  IDs: admin=${admin.id} doctor=${doctor.id}`)
+  if (!isProductionRuntime()) {
+    console.log(`  Admin sistema:    admin@consultorio.local / (SEED_ADMIN_PASSWORD o default local)`)
+    console.log(`  Admin web /admin: ${siteAdminEmail} / (ADMIN_PASSWORD o default local)`)
+    console.log('  Doctor:   doctor@consultorio.local / Doctor123! (solo local)')
+    console.log('  Asistente: asistente@consultorio.local / Asistente123! (solo local)')
+  } else {
+    console.log(`  Admin sistema: admin@consultorio.local (password desde SEED_ADMIN_PASSWORD)`)
+    console.log(`  Admin web /admin: ${siteAdminEmail} (password desde ADMIN_PASSWORD)`)
+    if (!doctor) console.log('  Doctor/Asistente demo: no creados en producción')
+  }
+  console.log(`  IDs: admin=${admin.id}${doctor ? ` doctor=${doctor.id}` : ''}`)
 }
 
 main()

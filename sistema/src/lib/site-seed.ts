@@ -1,6 +1,6 @@
 import bcrypt from 'bcryptjs'
 import { prisma } from '@/lib/prisma'
-import { siteEnv } from '@/lib/site-env'
+import { isInsecureSecret, isProductionRuntime, siteEnv } from '@/lib/site-env'
 import { DEFAULT_ASSETS } from '@/lib/default-assets'
 import { DEFAULT_KNOWLEDGE } from '@/clinic/defaultKnowledge'
 import { invalidateKnowledgeCache } from '@/clinic/knowledgeStore'
@@ -12,10 +12,26 @@ export async function ensureSiteSeed() {
   if (seeded) return
   const email = siteEnv.adminEmail.toLowerCase()
   const existing = await prisma.siteAdmin.findUnique({ where: { email } })
+
   if (!existing) {
+    if (isProductionRuntime() && isInsecureSecret(siteEnv.adminPassword)) {
+      throw new Error(
+        `[site-seed] No se crea SiteAdmin con password inseguro. Definí ADMIN_PASSWORD fuerte en el entorno.`,
+      )
+    }
     const passwordHash = await bcrypt.hash(siteEnv.adminPassword, 10)
     await prisma.siteAdmin.create({ data: { email, passwordHash } })
     console.log(`[site-seed] SiteAdmin created: ${email}`)
+  } else if (process.env.ADMIN_PASSWORD && !isInsecureSecret(siteEnv.adminPassword)) {
+    // Rotación: ADMIN_PASSWORD explícito y fuerte → alinear hash (migración desde Admin123!).
+    const matches = await bcrypt.compare(siteEnv.adminPassword, existing.passwordHash)
+    if (!matches) {
+      await prisma.siteAdmin.update({
+        where: { id: existing.id },
+        data: { passwordHash: await bcrypt.hash(siteEnv.adminPassword, 10) },
+      })
+      console.log(`[site-seed] SiteAdmin password synced from ADMIN_PASSWORD: ${email}`)
+    }
   }
 
   for (const asset of DEFAULT_ASSETS) {

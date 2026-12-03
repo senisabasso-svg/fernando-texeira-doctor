@@ -67,13 +67,15 @@ npm run db:seed
 npm run dev
 ```
 
-### Usuarios seed
+### Usuarios seed (solo local / desarrollo)
 
-| Email | Contraseña | Rol |
-|--------|------------|-----|
-| admin@consultorio.local | Admin123! | ADMIN |
-| doctor@consultorio.local | Doctor123! | DOCTOR |
-| asistente@consultorio.local | Asistente123! | ASSISTANT |
+Si no definís passwords en `.env`, el seed local usa defaults de desarrollo (`Admin123!`, `Doctor123!`, `Asistente123!`). **Esos defaults están prohibidos en producción** (el boot falla).
+
+| Email | Rol |
+|--------|-----|
+| admin@consultorio.local | ADMIN |
+| doctor@consultorio.local | DOCTOR (solo se crea en local, o con `SEED_DOCTOR_PASSWORD` en prod) |
+| asistente@consultorio.local | ASSISTANT (idem con `SEED_ASSISTANT_PASSWORD`) |
 
 ## Deploy (Railway)
 
@@ -98,9 +100,11 @@ WHATSAPP_VERIFY_TOKEN=…
 WHATSAPP_TOKEN=…
 WHATSAPP_PHONE_NUMBER_ID=…
 ADMIN_EMAIL=admin@consultorio.local
-ADMIN_PASSWORD=Admin123!
-SEED_ADMIN_PASSWORD=Admin123!
+ADMIN_PASSWORD=<password fuerte ≥12 chars, NO Admin123!>
+SEED_ADMIN_PASSWORD=<igual o distinto; también fuerte>
 ```
+
+**Secretos en producción:** si falta `JWT_SECRET`/`AUTH_SECRET` o `ADMIN_PASSWORD`, o si usan un default conocido (`Admin123!`, `dev-change-me-in-production`, etc.), el servicio **no arranca**. Al cambiar `ADMIN_PASSWORD` a un valor fuerte, el bootstrap sincroniza el hash de `SiteAdmin` (rotación sin SQL manual).
 
 **Importante:** el webhook de Meta **no se cambia**.  
 Usá el servicio Railway que ya tiene ese dominio, con Root Directory = `sistema` y el mismo Postgres del chat/WA.

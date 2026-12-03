@@ -5,5 +5,8 @@ export async function register() {
     await ensureSiteSeed()
   } catch (err) {
     console.error('[instrumentation] site seed failed', err)
+    const { isProductionRuntime } = await import('@/lib/site-env')
+    // En prod no tragar el error: secretos/seed rotos deben tumbar el boot.
+    if (isProductionRuntime()) throw err
   }
 }
