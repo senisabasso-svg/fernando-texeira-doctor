@@ -2,10 +2,13 @@ import { requirePathAccess } from '@/lib/auth-guards'
 import { PageHeader } from '@/components/page-header'
 import { AgendaDayClient } from '@/components/agenda-day-client'
 import { getActiveDoctors } from '@/lib/patient-queries'
-import { clinicDayBounds, nowInClinic } from '@/lib/tz'
+import {
+  clinicDateAnchor,
+  clinicDayBounds,
+  clinicTodayIso,
+  formatClinicEs,
+} from '@/lib/tz'
 import { listAppointmentsInRange } from '@/lib/appointment-queries'
-import { parseISO, format } from 'date-fns'
-import { es } from 'date-fns/locale'
 
 export default async function AgendaDiaPage({
   searchParams,
@@ -14,11 +17,10 @@ export default async function AgendaDiaPage({
 }) {
   await requirePathAccess('/agenda/dia')
   const params = await searchParams
-  const dateStr =
-    params.fecha ??
-    nowInClinic().toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' })
+  const dateStr = params.fecha ?? clinicTodayIso()
   const doctorId = params.doctorId || undefined
-  const bounds = clinicDayBounds(parseISO(dateStr))
+  const anchor = clinicDateAnchor(dateStr)
+  const bounds = clinicDayBounds(anchor)
   const [doctors, appointments] = await Promise.all([
     getActiveDoctors(),
     listAppointmentsInRange({
@@ -50,7 +52,7 @@ export default async function AgendaDiaPage({
       <AgendaDayClient
         rows={rows}
         date={dateStr}
-        dateLabel={format(parseISO(dateStr), "EEEE d 'de' MMMM yyyy", { locale: es })}
+        dateLabel={formatClinicEs(anchor, "EEEE d 'de' MMMM yyyy")}
         doctors={doctors}
         doctorId={doctorId}
       />

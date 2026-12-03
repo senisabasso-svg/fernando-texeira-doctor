@@ -51,6 +51,19 @@ export function combineClinicDateTime(dateStr: string, timeStr: string): Date {
   return fromZonedTime(`${dateStr}T${timeStr}:00`, CLINIC_TZ)
 }
 
+/**
+ * Ancla un YYYY-MM-DD de clínica a un instante seguro (mediodía Salto).
+ * Evita el bug de parseISO('YYYY-MM-DD') = medianoche UTC → día anterior en UY.
+ */
+export function clinicDateAnchor(dateStr: string): Date {
+  return combineClinicDateTime(dateStr, '12:00')
+}
+
+/** “Hoy” civil en Salto (YYYY-MM-DD), desde el instante real UTC. */
+export function clinicTodayIso(now: Date = new Date()) {
+  return clinicDateInput(now)
+}
+
 export function clinicDateInput(date: Date) {
   return formatInTimeZone(date, CLINIC_TZ, 'yyyy-MM-dd')
 }

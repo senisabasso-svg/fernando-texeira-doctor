@@ -7,14 +7,14 @@ import { getActiveDoctors } from '@/lib/patient-queries'
 import { getSettings } from '@/lib/settings'
 import { prisma } from '@/lib/prisma'
 import {
+  clinicDateAnchor,
   clinicDayBounds,
   clinicMonthBounds,
+  clinicTodayIso,
   clinicWeekBounds,
-  nowInClinic,
 } from '@/lib/tz'
 import { listAppointmentsInRange, serializeAppointment } from '@/lib/appointment-queries'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
-import { parseISO } from 'date-fns'
 
 type Search = {
   fecha?: string
@@ -37,10 +37,8 @@ export default async function AgendaPage({
     ? params.vista
     : 'week') as CalendarView
 
-  const dateStr =
-    params.fecha ??
-    nowInClinic().toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' })
-  const cursor = parseISO(dateStr)
+  const dateStr = params.fecha ?? clinicTodayIso()
+  const cursor = clinicDateAnchor(dateStr)
 
   const range =
     view === 'month'
