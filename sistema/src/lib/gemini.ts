@@ -6,6 +6,7 @@ import {
   type AgentToolMode,
   executeAgentTool,
   getToolDeclarations,
+  toolHadSideEffect,
 } from '@/lib/agent-tools'
 
 export type ChatMessage = {
@@ -41,6 +42,10 @@ const MAX_TOOL_ROUNDS = 6
 
 export const DEV_ERROR =
   'El agente está en desarrollo — volvé a intentar en unos momentos.'
+
+/** Tras mutar agenda/ficha: no inventar otro book; pedir revisión. */
+export const SIDE_EFFECT_RECOVERY_ERROR =
+  'Tuve un problema al armar la confirmación. Si pediste un turno, puede que ya haya quedado anotado: escribime “¿qué turno tengo?” y lo revisamos.'
 
 type GeminiPart =
   | { text: string }
@@ -231,8 +236,15 @@ export async function generateClinicReply(input: {
 
   const models = input.image ? VISION_MODELS : TEXT_MODELS
   const timeoutMs = input.image ? VISION_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+  let hadSideEffect = false
 
   for (const model of models) {
+    // Tras mutar DB no arrancar otro modelo con historial virgen (doble book/cancel).
+    if (hadSideEffect) {
+      console.warn(`[gemini] skip fallback model=${model}: already ran a mutating tool`)
+      break
+    }
+
     const attemptContents = contents.map((c) => ({ ...c, parts: [...c.parts] }))
 
     for (let attempt = 0; attempt < RETRIES_PER_MODEL; attempt++) {
@@ -248,8 +260,17 @@ export async function generateClinicReply(input: {
         })
 
         if (!result.ok) {
-          if (isBusy(result.status, result.message) || result.status === 404 || result.status === 0) {
+          const retryable =
+            isBusy(result.status, result.message) || result.status === 404 || result.status === 0
+          if (retryable) {
             await sleep(500 * (attempt + 1))
+            if (hadSideEffect) {
+              // Misma conversación con functionResponses: no tirar el historial de tools.
+              console.warn(
+                `[gemini] busy after side-effect model=${model} round=${round}; retry same contents`,
+              )
+              continue
+            }
             break
           }
           console.error(`[gemini] ${model} error`, result.status, result.message)
@@ -276,6 +297,10 @@ export async function generateClinicReply(input: {
               { contactPhone: input.contactPhone },
               toolMode,
             )
+            if (toolHadSideEffect(call.name, toolResult)) {
+              hadSideEffect = true
+              console.log(`[gemini] side-effect recorded from tool=${call.name}`)
+            }
             console.log(
               `[gemini] tool ${call.name} ->`,
               typeof toolResult === 'object' && toolResult && 'ok' in (toolResult as object)
@@ -299,11 +324,17 @@ export async function generateClinicReply(input: {
         if (result.text) return result.text
       }
 
-      if (!roundOk) continue
+      if (!roundOk) {
+        if (hadSideEffect) break
+        continue
+      }
       break
     }
+
+    if (hadSideEffect) break
   }
 
+  if (hadSideEffect) throw new Error(SIDE_EFFECT_RECOVERY_ERROR)
   throw new Error(DEV_ERROR)
 }
 

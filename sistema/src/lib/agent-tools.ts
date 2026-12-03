@@ -214,6 +214,26 @@ export type ToolContext = {
   contactPhone?: string | null
 }
 
+/**
+ * True si la tool ya mutó agenda/ficha y no se debe cambiar de modelo Gemini
+ * (evita re-book / re-cancel al reiniciar el historial en el fallback).
+ */
+export function toolHadSideEffect(name: string, result: unknown): boolean {
+  if (!result || typeof result !== 'object') return false
+  const r = result as Record<string, unknown>
+  if (name === 'book_appointment') {
+    // ok:true = create, alreadyExists o post-reschedule; no reiniciar modelo.
+    return r.ok === true
+  }
+  if (name === 'cancel_appointment') {
+    return r.ok === true
+  }
+  if (name === 'find_or_create_patient') {
+    return r.ok === true && r.created === true
+  }
+  return false
+}
+
 export async function executeAgentTool(
   name: string,
   args: Record<string, unknown>,
