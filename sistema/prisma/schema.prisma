@@ -165,6 +165,7 @@ model PatientMedia {
   @@index([appointmentId])
   @@index([phone])
   @@index([sessionId])
+  @@index([waMessageId])
   @@index([createdAt])
 }
 
@@ -315,6 +316,18 @@ model ChatLog {
 
   @@index([createdAt])
   @@index([sessionId])
+}
+
+/// Dedup de webhooks Meta: un wamid se procesa una sola vez.
+model WhatsAppInbound {
+  wamid       String    @id
+  phone       String?
+  status      String    @default("processing") // processing | done | failed
+  createdAt   DateTime  @default(now())
+  processedAt DateTime?
+
+  @@index([phone, createdAt])
+  @@index([status])
 }
 
 model KnowledgeChunk {

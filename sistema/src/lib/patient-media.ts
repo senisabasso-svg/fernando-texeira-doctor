@@ -34,6 +34,24 @@ export async function saveWhatsAppPatientMedia(input: {
   sessionId?: string
 }) {
   const phone = normalizeUyPhone(input.fromPhone) || input.fromPhone
+  if (input.waMessageId) {
+    const existing = await prisma.patientMedia.findFirst({
+      where: { waMessageId: input.waMessageId },
+      select: {
+        id: true,
+        patientId: true,
+        appointmentId: true,
+        byteSize: true,
+        mimeType: true,
+        createdAt: true,
+      },
+    })
+    if (existing) {
+      console.log(`[patient-media] skip duplicate waMessageId=${input.waMessageId} id=${existing.id}`)
+      return existing
+    }
+  }
+
   const buffer = Buffer.from(input.image.base64, 'base64')
   if (!buffer.byteLength) {
     throw new Error('Imagen vacía')

@@ -2,6 +2,11 @@ import { prisma } from '@/lib/prisma'
 import { generateClinicReply } from '@/lib/gemini'
 import { saveWhatsAppPatientMedia } from '@/lib/patient-media'
 import { siteEnv } from '@/lib/site-env'
+import {
+  claimWhatsAppWamid,
+  finishWhatsAppWamid,
+  withWhatsAppPhoneLock,
+} from '@/lib/whatsapp-inbound'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
 
@@ -59,67 +64,79 @@ export async function handleWhatsAppWebhookBody(body: unknown) {
     for (const msg of messages) {
       const from = msg.from
       const sessionId = `wa:${from}`
+      const wamid = msg.id || ''
 
-      if (msg.type === 'text' && msg.text?.body?.trim()) {
-        await handleInbound({
-          from,
-          sessionId,
-          phoneNumberId,
-          userText: msg.text.body.trim(),
-          logQuestion: msg.text.body.trim(),
-        })
-        continue
-      }
+      const claimed = await claimWhatsAppWamid(wamid, from)
+      if (!claimed) continue
 
-      if (msg.type === 'image' && msg.image?.id) {
-        const caption = msg.image.caption?.trim() || ''
-        console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
-        try {
-          const image = await downloadWhatsAppImage(msg.image.id)
-          try {
-            await saveWhatsAppPatientMedia({
-              fromPhone: from,
-              image,
-              caption,
-              waMessageId: msg.id,
+      try {
+        await withWhatsAppPhoneLock(from, async () => {
+          if (msg.type === 'text' && msg.text?.body?.trim()) {
+            await handleInbound({
+              from,
               sessionId,
+              phoneNumberId,
+              userText: msg.text.body.trim(),
+              logQuestion: msg.text.body.trim(),
             })
-          } catch (persistErr) {
-            console.error('[whatsapp] failed to persist image in DB', persistErr)
+            return
           }
-          await handleInbound({
-            from,
-            sessionId,
-            phoneNumberId,
-            userText: caption || 'Te mando esta foto',
-            logQuestion: caption ? `[foto] ${caption}` : '[foto]',
-            image,
-          })
-        } catch (err) {
-          console.error('[whatsapp] image download failed', err)
-          const reply =
-            'No pude ver bien esa imagen. ¿Podés mandarla de nuevo un poco más clara o contarme qué te preocupa? También podés pedir turno para evaluación.'
-          await prisma.chatLog.create({
-            data: {
-              question: caption ? `[foto] ${caption}` : '[foto]',
-              answer: `[error] ${reply}`,
-              sessionId,
-            },
-          })
-          if (siteEnv.whatsappToken && phoneNumberId) {
-            await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
-          }
-        }
-        continue
-      }
 
-      console.log(`[whatsapp] skip unsupported type=${msg.type}`)
-      if (siteEnv.whatsappToken && phoneNumberId && from) {
-        await sendWhatsAppText({
-          phoneNumberId,
-          to: from,
-          body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
+          if (msg.type === 'image' && msg.image?.id) {
+            const caption = msg.image.caption?.trim() || ''
+            console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
+            try {
+              const image = await downloadWhatsAppImage(msg.image.id)
+              try {
+                await saveWhatsAppPatientMedia({
+                  fromPhone: from,
+                  image,
+                  caption,
+                  waMessageId: msg.id,
+                  sessionId,
+                })
+              } catch (persistErr) {
+                console.error('[whatsapp] failed to persist image in DB', persistErr)
+              }
+              await handleInbound({
+                from,
+                sessionId,
+                phoneNumberId,
+                userText: caption || 'Te mando esta foto',
+                logQuestion: caption ? `[foto] ${caption}` : '[foto]',
+                image,
+              })
+            } catch (err) {
+              console.error('[whatsapp] image download failed', err)
+              const reply =
+                'No pude ver bien esa imagen. ¿Podés mandarla de nuevo un poco más clara o contarme qué te preocupa? También podés pedir turno para evaluación.'
+              await prisma.chatLog.create({
+                data: {
+                  question: caption ? `[foto] ${caption}` : '[foto]',
+                  answer: `[error] ${reply}`,
+                  sessionId,
+                },
+              })
+              if (siteEnv.whatsappToken && phoneNumberId) {
+                await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
+              }
+            }
+            return
+          }
+
+          console.log(`[whatsapp] skip unsupported type=${msg.type}`)
+          if (siteEnv.whatsappToken && phoneNumberId && from) {
+            await sendWhatsAppText({
+              phoneNumberId,
+              to: from,
+              body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
+            })
+          }
         })
+        await finishWhatsAppWamid(wamid, 'done')
+      } catch (err) {
+        console.error('[whatsapp] inbound processing failed', wamid, err)
+        await finishWhatsAppWamid(wamid, 'failed')
       }
     }
   }
