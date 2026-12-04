@@ -15,9 +15,9 @@ import {
   CLINIC_TZ,
   clinicDayBounds,
   clinicMonthBounds,
+  clinicTodayIso,
   clinicWeekBounds,
   formatClinicEs,
-  nowInClinic,
 } from '@/lib/tz'
 import { listAppointmentsInRange, serializeAppointment } from '@/lib/appointment-queries'
 import { formatMoney, toNumber } from '@/lib/money'
@@ -30,14 +30,16 @@ export default async function HomePage({
   const session = await requireSession()
   const params = await searchParams
   const role = session.user.role
-  const nowLocal = nowInClinic()
-  const todayStr = nowLocal.toLocaleDateString('en-CA', { timeZone: CLINIC_TZ })
-  const dayBounds = clinicDayBounds(nowLocal)
-  const weekBounds = clinicWeekBounds(nowLocal)
-  const monthLocal = toZonedTime(new Date(), CLINIC_TZ)
+  // Usar instante UTC real: clinicDayBounds ya convierte a Salto.
+  // Pasar nowInClinic() doblemente convertía el día (TR-04).
+  const now = new Date()
+  const todayStr = clinicTodayIso(now)
+  const dayBounds = clinicDayBounds(now)
+  const weekBounds = clinicWeekBounds(now)
+  const monthLocal = toZonedTime(now, CLINIC_TZ)
   const monthStartLocal = startOfMonth(monthLocal)
   const monthEndLocal = endOfMonth(monthLocal)
-  const monthRange = clinicMonthBounds(nowLocal)
+  const monthRange = clinicMonthBounds(now)
 
   const [
     settings,
@@ -116,7 +118,7 @@ export default async function HomePage({
           {canAccessClinical(role) && (
             <StatCard
               href="/agenda/dia"
-              label="Turnos de hoy"
+              label={`Turnos de hoy (${formatClinicEs(now, 'd/M')})`}
               value={appointmentsToday}
               icon={<CalendarDays className="h-4 w-4 text-teal-600" />}
             />

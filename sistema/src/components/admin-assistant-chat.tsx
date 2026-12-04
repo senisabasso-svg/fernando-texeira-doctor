@@ -4,6 +4,16 @@ import { useState, useTransition } from 'react'
 
 type Msg = { role: 'user' | 'model'; text: string }
 
+function renderMarkdownLite(text: string) {
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>
+    }
+    return <span key={i}>{part}</span>
+  })
+}
+
 export function AdminAssistantChat() {
   const [messages, setMessages] = useState<Msg[]>([])
   const [input, setInput] = useState('')
@@ -56,7 +66,7 @@ export function AdminAssistantChat() {
                 : 'mr-8 rounded-lg bg-slate-100 px-3 py-2 text-sm text-slate-800 whitespace-pre-wrap'
             }
           >
-            {m.text}
+            {m.role === 'model' ? renderMarkdownLite(m.text) : m.text}
           </div>
         ))}
         {pending && <p className="text-xs text-slate-400">Consultando…</p>}

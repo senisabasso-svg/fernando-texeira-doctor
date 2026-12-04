@@ -80,6 +80,10 @@ export function PatientForm({ mode, doctors, initial }: Props) {
     try {
       if (mode === 'create') {
         const created = await createPatient(payload())
+        if ('error' in created) {
+          setError(created.error)
+          return
+        }
         if (andSchedule) {
           router.push(`/agenda?nuevo=1&paciente=${created.id}`)
         } else {
@@ -89,11 +93,20 @@ export function PatientForm({ mode, doctors, initial }: Props) {
         return
       }
       if (!initial?.id) throw new Error('Paciente inválido.')
-      await updatePatient(initial.id, payload())
+      const updated = await updatePatient(initial.id, payload())
+      if ('error' in updated) {
+        setError(updated.error)
+        return
+      }
       router.push(`/pacientes/${initial.id}`)
       router.refresh()
     } catch (err) {
-      setError(err instanceof Error ? err.message : 'No se pudo guardar.')
+      const msg = err instanceof Error ? err.message : 'No se pudo guardar.'
+      setError(
+        /Server Components|digest/i.test(msg)
+          ? 'No se pudo guardar. Revisá los datos e intentá de nuevo.'
+          : msg,
+      )
     } finally {
       setBusy(false)
     }
@@ -129,6 +142,7 @@ export function PatientForm({ mode, doctors, initial }: Props) {
               <input
                 id="firstName"
                 required
+                maxLength={80}
                 value={firstName}
                 onChange={(e) => setFirstName(e.target.value)}
                 className={inputClass}
@@ -138,6 +152,7 @@ export function PatientForm({ mode, doctors, initial }: Props) {
               <input
                 id="lastName"
                 required
+                maxLength={80}
                 value={lastName}
                 onChange={(e) => setLastName(e.target.value)}
                 className={inputClass}
@@ -148,6 +163,7 @@ export function PatientForm({ mode, doctors, initial }: Props) {
                 id="documentId"
                 inputMode="numeric"
                 placeholder="Sin puntos ni guiones"
+                maxLength={12}
                 value={documentId}
                 onChange={(e) => setDocumentId(e.target.value)}
                 className={inputClass}
@@ -157,6 +173,7 @@ export function PatientForm({ mode, doctors, initial }: Props) {
               <input
                 id="birthDate"
                 type="date"
+                max={new Date().toLocaleDateString('en-CA', { timeZone: 'America/Montevideo' })}
                 value={birthDate}
                 onChange={(e) => setBirthDate(e.target.value)}
                 className={inputClass}
@@ -170,6 +187,9 @@ export function PatientForm({ mode, doctors, initial }: Props) {
             <Field label="Celular" htmlFor="phone">
               <input
                 id="phone"
+                inputMode="tel"
+                placeholder="09xxxxxxx"
+                maxLength={20}
                 value={phone}
                 onChange={(e) => setPhone(e.target.value)}
                 className={inputClass}

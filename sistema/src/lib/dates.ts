@@ -5,7 +5,10 @@ export function calcAge(birthDate: Date | string | null | undefined): number | n
   if (!birthDate) return null
   const d = typeof birthDate === 'string' ? parseISO(birthDate) : birthDate
   if (Number.isNaN(d.getTime())) return null
-  return differenceInYears(new Date(), d)
+  const age = differenceInYears(new Date(), d)
+  // TR-02: no mostrar edades negativas por fechas futuras
+  if (age < 0) return null
+  return age
 }
 
 export function formatDate(value: Date | string | null | undefined, pattern = 'dd/MM/yyyy'): string {
