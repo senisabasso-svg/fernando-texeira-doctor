@@ -5,7 +5,7 @@ import {
   type RecCategory,
 } from '../data/recommendations'
 type Props = {
-  onOpenAgenda?: () => void
+  onOpenConsultas?: () => void
 }
 
 const FILTERS: Array<'todas' | RecCategory> = [
@@ -17,7 +17,7 @@ const FILTERS: Array<'todas' | RecCategory> = [
   'consultorio',
 ]
 
-export function Recommendations({ onOpenAgenda }: Props) {
+export function Recommendations({ onOpenConsultas }: Props) {
   const [filter, setFilter] = useState<(typeof FILTERS)[number]>('todas')
 
   const items = useMemo(() => {
@@ -68,8 +68,8 @@ export function Recommendations({ onOpenAgenda }: Props) {
       <aside className="recs-cta">
         <p>¿Necesitás un turno?</p>
         <div className="recs-cta-actions">
-          <button type="button" className="btn btn-primary" onClick={onOpenAgenda}>
-            Ir a Agenda
+          <button type="button" className="btn btn-primary" onClick={onOpenConsultas}>
+            Pedí tu turno en Consultas
           </button>
         </div>
       </aside>

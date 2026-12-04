@@ -12,8 +12,20 @@ import {
   listAvailableSlots,
   searchPatientsForAgent,
 } from '@/lib/agent-clinic'
+import {
+  bindSessionPhone,
+  resolveTrustedPhone,
+  type AgentChannel,
+} from '@/lib/agent-session-bind'
 
 export type AgentToolMode = 'public' | 'admin'
+
+const FORBIDDEN_NO_TRUSTED_PHONE = {
+  ok: false as const,
+  code: 'FORBIDDEN' as const,
+  error:
+    'No hay identidad de sesión confiable para esta acción. En WhatsApp usá el número del chat; en web primero agendá o registrá tu celular en esta conversación. No se puede cancelar ni listar turnos con el teléfono de otra persona.',
+}
 
 type JsonSchema = {
   type: string
@@ -108,22 +120,20 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'list_my_appointments',
     description:
-      'Lista fichas y próximos turnos del teléfono del chat. Usala SIEMPRE si preguntan “¿tengo turno?”, “a qué nombre”, apellido, día u hora. Devuelve patientName completo.',
+      'Lista fichas y próximos turnos de ESTA sesión (WhatsApp = número del chat; web = celular ya vinculado al agendar). NUNCA pases el teléfono de otra persona: el backend lo ignora. Usala si preguntan “¿tengo turno?”, nombre, día u hora.',
     parameters: {
       type: 'object',
-      properties: {
-        phone: { type: 'string' },
-      },
+      properties: {},
     },
   },
   {
     name: 'cancel_appointment',
-    description: 'Cancela un turno existente del paciente (por id + teléfono).',
+    description:
+      'Cancela un turno de ESTA sesión (por appointmentId). La identidad es solo la del chat/sesión vinculada; NUNCA pidas ni uses el teléfono de otra persona.',
     parameters: {
       type: 'object',
       properties: {
         appointmentId: { type: 'number' },
-        phone: { type: 'string' },
       },
       required: ['appointmentId'],
     },
@@ -219,6 +229,9 @@ export type ToolContext = {
   contactPhone?: string | null
   /** Último mensaje del usuario (gate reschedule/additional). */
   lastUserText?: string | null
+  /** Id de sesión web (`web:…`) o WhatsApp (`wa:…`) para bind y audit. */
+  sessionId?: string | null
+  channel?: AgentChannel | null
 }
 
 /**
@@ -285,6 +298,15 @@ export async function executeAgentTool(
           } catch (err) {
             console.error('[agent-tools] linkOrphanMediaToPatient failed', err)
           }
+          // Web: vincular sessionId → phone para cancel/list posteriores.
+          if (!ctx.contactPhone && ctx.sessionId) {
+            await bindSessionPhone({
+              sessionId: ctx.sessionId,
+              phone: result.patient.phone,
+              channel: ctx.channel || 'web',
+              patientId: result.patient.id,
+            })
+          }
           return {
             ok: true,
             created: result.created,
@@ -296,8 +318,10 @@ export async function executeAgentTool(
             },
           }
         }
-        case 'book_appointment':
-          return await bookAppointment({
+        case 'book_appointment': {
+          // WA: solo contactPhone. Web: phone del paciente (luego se bindea a sessionId).
+          const modelPhone = ctx.contactPhone ? undefined : str('phone')
+          const result = await bookAppointment({
             date: str('date') || '',
             startTime: str('startTime') || '',
             endTime: str('endTime'),
@@ -309,7 +333,7 @@ export async function executeAgentTool(
             fullName: str('fullName'),
             firstName: str('firstName'),
             lastName: str('lastName'),
-            phone: ctx.contactPhone ? undefined : str('phone'),
+            phone: modelPhone,
             contactPhone: ctx.contactPhone || undefined,
             appointmentId: num('appointmentId'),
             mode: str('mode') as 'new' | 'reschedule' | 'additional' | undefined,
@@ -317,12 +341,48 @@ export async function executeAgentTool(
             allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
             lastUserText: ctx.lastUserText || undefined,
           })
-        case 'list_my_appointments':
-          return await listAppointmentsForPhone(str('phone') || ctx.contactPhone || '')
+          if (
+            result &&
+            typeof result === 'object' &&
+            'ok' in result &&
+            result.ok === true &&
+            !ctx.contactPhone &&
+            ctx.sessionId
+          ) {
+            await bindSessionPhone({
+              sessionId: ctx.sessionId,
+              phone: modelPhone,
+              channel: ctx.channel || 'web',
+              patientId:
+                'patientId' in result && typeof result.patientId === 'number'
+                  ? result.patientId
+                  : null,
+            })
+          }
+          return result
+        }
+        case 'list_my_appointments': {
+          const trusted = await resolveTrustedPhone({
+            contactPhone: ctx.contactPhone,
+            sessionId: ctx.sessionId,
+          })
+          if (!trusted) return FORBIDDEN_NO_TRUSTED_PHONE
+          // Nunca usar phone del modelo en público.
+          return await listAppointmentsForPhone(trusted)
+        }
         case 'cancel_appointment': {
           const id = num('appointmentId')
           if (!id) return { ok: false, error: 'Falta appointmentId' }
-          return await cancelAppointmentForPhone(id, str('phone') || ctx.contactPhone || '')
+          const trusted = await resolveTrustedPhone({
+            contactPhone: ctx.contactPhone,
+            sessionId: ctx.sessionId,
+          })
+          if (!trusted) return FORBIDDEN_NO_TRUSTED_PHONE
+          return await cancelAppointmentForPhone(id, trusted, {
+            sessionId: ctx.sessionId,
+            channel: ctx.channel || (ctx.contactPhone ? 'whatsapp' : 'web'),
+            sessionPhone: trusted,
+          })
         }
         default:
           return { error: `Tool desconocida: ${name}` }

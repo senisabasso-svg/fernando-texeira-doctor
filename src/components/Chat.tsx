@@ -20,14 +20,10 @@ function getSessionId() {
 const WELCOME: ChatMessage = {
   id: 'welcome',
   role: 'model',
-  text: `¡Hola! Soy el asistente del consultorio del ${CLINIC_INFO.doctor}. Puedo orientarte sobre cuidados, horarios y servicios. La evaluación no tiene costo; los turnos se piden en Agenda. ¿En qué te ayudo?`,
+  text: `¡Hola! Soy el asistente del consultorio del ${CLINIC_INFO.doctor}. Puedo orientarte sobre cuidados, horarios y servicios. La evaluación no tiene costo; los turnos se piden acá en Consultas (este chat) o al Tel. ${CLINIC_INFO.phoneDisplay}. ¿En qué te ayudo?`,
 }
 
-type Props = {
-  onOpenAgenda?: () => void
-}
-
-export function Chat({ onOpenAgenda }: Props) {
+export function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME])
   const [input, setInput] = useState('')
   const [loading, setLoading] = useState(false)
@@ -195,10 +191,8 @@ export function Chat({ onOpenAgenda }: Props) {
       </form>
 
       <p className="chat-footnote">
-        Orientación general · Turnos en{' '}
-        <button type="button" className="linkish" onClick={onOpenAgenda}>
-          Agenda
-        </button>
+        Orientación general · Pedí tu turno por este chat · Tel.{' '}
+        {CLINIC_INFO.phoneDisplay}
       </p>
     </section>
   )

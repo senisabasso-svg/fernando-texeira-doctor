@@ -34,7 +34,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     category: 'ortodoncia',
     title: 'Se soltó el alambre',
     body: 'A veces se puede acomodar con una pinza de cejas. Si no podés y te pincha, venís al consultorio.',
-    tip: 'Pedí turno en Agenda si no se acomoda.',
+    tip: 'Pedí turno en Consultas si no se acomoda.',
     accent: 'caution',
   },
   {
@@ -42,7 +42,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     category: 'ortodoncia',
     title: 'Se despegó un bracket',
     body: 'Hay que pedirlo turno y venir a recementar, sobre todo si el próximo control está lejos.',
-    tip: 'Usá la pestaña Agenda.',
+    tip: 'Usá la pestaña Consultas.',
     accent: 'caution',
   },
   {
@@ -56,7 +56,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     id: 'orto-control',
     category: 'ortodoncia',
     title: 'Si faltás a un control',
-    body: 'El tratamiento se atrasa. Lo mejor es reprogramar cuanto antes en Agenda.',
+    body: 'El tratamiento se atrasa. Lo mejor es reprogramar cuanto antes en Consultas.',
   },
   {
     id: 'orto-higiene',
@@ -81,7 +81,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     category: 'protesis',
     title: 'Si lastima o queda floja',
     body: 'Si lastima, consultá. Si queda un poco floja, podés usar adhesivo para prótesis.',
-    tip: 'Para revisión: Agenda.',
+    tip: 'Para revisión: Consultas.',
   },
   {
     id: 'prot-rota',
@@ -145,7 +145,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     category: 'consultorio',
     title: 'Evaluación sin costo',
     body: 'La consulta de evaluación no tiene costo. Los precios de tratamientos (ortodoncia, extracción, etc.) se definen en el consultorio.',
-    tip: 'Pedí turno en Agenda.',
+    tip: 'Pedí turno en Consultas.',
   },
   {
     id: 'cli-duraciones',

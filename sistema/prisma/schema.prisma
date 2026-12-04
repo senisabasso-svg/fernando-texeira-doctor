@@ -349,6 +349,19 @@ model ChatLog {
   @@index([sessionId])
 }
 
+/// Teléfono confiable de una sesión de chat web (sessionId → phone).
+/// Usado para cancel/list públicos: nunca se confía el phone que inventa el modelo.
+model AgentSessionBind {
+  sessionId String   @id
+  phone     String
+  channel   String   @default("web")
+  patientId Int?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([phone])
+}
+
 /// Inbox WhatsApp: persistir antes del ACK; dedup por wamid; reintento si quedó pending.
 model WhatsAppInbound {
   wamid         String    @id

@@ -14,11 +14,11 @@ export function AgentApp() {
       <div className="ambient" aria-hidden="true" />
       <Header activeTab={tab} onTabChange={setTab} />
       <main className="main-stage">
-        {tab === 'chat' && <Chat onOpenAgenda={() => setTab('agenda')} />}
+        {tab === 'chat' && <Chat />}
         {tab === 'recomendaciones' && (
-          <Recommendations onOpenAgenda={() => setTab('agenda')} />
+          <Recommendations onOpenConsultas={() => setTab('chat')} />
         )}
-        {tab === 'agenda' && <Agenda />}
+        {tab === 'agenda' && <Agenda onOpenConsultas={() => setTab('chat')} />}
       </main>
       <Footer />
       <DevNoticeModal />

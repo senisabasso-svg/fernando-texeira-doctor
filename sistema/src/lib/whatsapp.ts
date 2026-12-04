@@ -220,6 +220,7 @@ async function handleInbound(input: {
       image: input.image,
       audio: input.audio,
       contactPhone: input.from,
+      sessionId: input.sessionId,
       toolMode: 'public',
     })
   } catch (err) {

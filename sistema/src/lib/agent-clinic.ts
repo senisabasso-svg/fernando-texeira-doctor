@@ -799,7 +799,15 @@ export async function listAppointmentsForPhone(phone: string) {
   }
 }
 
-export async function cancelAppointmentForPhone(appointmentId: number, phone: string) {
+export async function cancelAppointmentForPhone(
+  appointmentId: number,
+  phone: string,
+  meta?: {
+    sessionId?: string | null
+    channel?: string | null
+    sessionPhone?: string | null
+  },
+) {
   const patients = await findPatientsByPhone(phone)
   const ids = new Set(patients.map((p) => p.id))
   const appt = await prisma.appointment.findFirst({
@@ -810,6 +818,7 @@ export async function cancelAppointmentForPhone(appointmentId: number, phone: st
   }
 
   const actorId = await systemActorId()
+  const sessionPhone = normalizeUyPhone(meta?.sessionPhone || phone)
   await prisma.appointment.update({
     where: { id: appointmentId },
     data: { status: 'CANCELLED', updatedById: actorId },
@@ -820,7 +829,14 @@ export async function cancelAppointmentForPhone(appointmentId: number, phone: st
       action: 'UPDATE',
       entity: 'Appointment',
       entityId: String(appointmentId),
-      changes: { source: 'agent', status: 'CANCELLED' },
+      changes: {
+        source: 'agent',
+        status: 'CANCELLED',
+        sessionId: meta?.sessionId ?? null,
+        channel: meta?.channel ?? null,
+        sessionPhone,
+        patientId: appt.patientId,
+      },
     },
   })
   return { ok: true as const, appointmentId }

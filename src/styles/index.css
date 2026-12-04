@@ -476,6 +476,37 @@ a {
   color: var(--muted);
 }
 
+.agenda-info-cta {
+  margin-top: 0.25rem;
+  padding: 1rem 1.1rem;
+  border-radius: 14px;
+  background: linear-gradient(135deg, rgba(0, 165, 184, 0.12), rgba(10, 37, 64, 0.06));
+  border: 1px solid var(--line);
+  display: grid;
+  gap: 0.55rem;
+}
+
+.agenda-info-cta h3 {
+  margin: 0;
+  color: var(--navy);
+  font-family: var(--display);
+  font-size: 1.15rem;
+}
+
+.agenda-info-cta p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 0.92rem;
+  line-height: 1.45;
+}
+
+.agenda-info-actions {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.25rem;
+}
+
 .agenda-form {
   display: grid;
   gap: 0.85rem;

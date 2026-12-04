@@ -262,6 +262,8 @@ export async function generateClinicReply(input: {
   image?: ImageInput
   audio?: AudioInput
   contactPhone?: string | null
+  /** Sesión web/WA para bind sessionId→phone y audit de cancel. */
+  sessionId?: string | null
   toolMode?: AgentToolMode
 }): Promise<string> {
   const channel = input.channel ?? 'web'
@@ -444,7 +446,12 @@ export async function generateClinicReply(input: {
             const toolResult = await executeAgentTool(
               call.name,
               call.args,
-              { contactPhone: input.contactPhone, lastUserText: input.userText },
+              {
+                contactPhone: input.contactPhone,
+                lastUserText: input.userText,
+                sessionId: input.sessionId,
+                channel,
+              },
               toolMode,
             )
             if (toolHadSideEffect(call.name, toolResult)) {

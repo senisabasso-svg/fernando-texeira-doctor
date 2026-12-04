@@ -34,7 +34,7 @@ Comunicar horarios con tono profesional, sin sonar a rechazo.
   },
   {
     id: 'turnos',
-    topic: 'Turnos y Agenda',
+    topic: 'Turnos y Consultas',
     keywords: [
       'turno',
       'turnos',
@@ -48,8 +48,9 @@ Comunicar horarios con tono profesional, sin sonar a rechazo.
       'cuanto dura',
     ],
     context: `
-Los turnos se piden por la pestaña Agenda de esta web (nunca WhatsApp).
-Datos que piden: nombre, teléfono y motivo.
+Los turnos se piden por la pestaña Consultas (el chat de esta web) o al Tel. 4733 4971 (nunca WhatsApp).
+La pestaña Agenda solo muestra horarios; no reserva turnos.
+Datos útiles: nombre, teléfono y motivo.
 Ideal: sacar turno con ~1 semana de anticipación para coincidir con el horario deseado.
 Si el paciente es flexible con el horario, puede pedir en cualquier momento.
 Hay turnos de urgencia en el día (dentro del horario de atención).
@@ -108,7 +109,7 @@ No inventar montos.
 Servicios confirmados: ortodoncia, implantes, prótesis, cirugías/extracciones, limpieza de sarro, resinas/caries, blanqueamiento, endodoncia.
 El consultorio atiende también a niños.
 Dr. Fernando Texeira Núñez: odontólogo, ortodoncista, implantólogo y cirujano.
-Nunca digas que no atienden a algún paciente; orientá con profesionalismo a evaluación/Agenda si hace falta.
+Nunca digas que no atienden a algún paciente; orientá con profesionalismo a evaluación / pedir turno en Consultas si hace falta.
 `.trim(),
   },
   {
