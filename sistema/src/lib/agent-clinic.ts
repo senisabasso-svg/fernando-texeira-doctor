@@ -600,7 +600,7 @@ export async function bookAppointment(input: {
   if (replaceExisting && !userConfirmsReschedule(lastUserText)) {
     return {
       ok: false as const,
-      code: 'NEEDS_CONFIRMATION',
+      code: 'NEED_CONFIRM' as const,
       needsDecision: true,
       error:
         'Falta confirmación explícita del paciente para CAMBIAR el turno. No se canceló ni creó nada.',
@@ -613,7 +613,7 @@ export async function bookAppointment(input: {
   if (allowAdditional && !replaceExisting && !userConfirmsAdditional(lastUserText)) {
     return {
       ok: false as const,
-      code: 'NEEDS_CONFIRMATION',
+      code: 'NEED_CONFIRM' as const,
       needsDecision: true,
       error:
         'Falta confirmación explícita para SUMAR otro turno. No se creó nada.',
@@ -785,6 +785,7 @@ export async function bookAppointment(input: {
     })
     return {
       ok: false as const,
+      code: 'SLOT_TAKEN' as const,
       error: 'Ese horario ya está ocupado.',
       conflict: `${patientFullName(locked.clash.patient)} ${formatClinic(locked.clash.startsAt, 'HH:mm')}–${formatClinic(locked.clash.endsAt, 'HH:mm')}`,
       availableSameDay: alt.slots.slice(0, 6),

@@ -1,4 +1,4 @@
-import {
+﻿import {
   adminCountAppointments,
   adminGetClinicStats,
   adminGetPatientSummary,
@@ -8,15 +8,18 @@ import {
   cancelAppointmentForPhone,
   findOrCreatePatient,
   getClinicScheduleInfo,
+  guessDurationMinutes,
   listAppointmentsForPhone,
   listAvailableSlots,
   searchPatientsForAgent,
 } from '@/lib/agent-clinic'
 import {
   bindSessionPhone,
+  getBoundPhone,
   resolveTrustedPhone,
   type AgentChannel,
 } from '@/lib/agent-session-bind'
+import { minutesToTime, parseTimeToMinutes } from '@/lib/settings'
 
 export type AgentToolMode = 'public' | 'admin'
 
@@ -51,12 +54,16 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'list_available_slots',
     description:
-      'Lista horarios libres para una fecha (YYYY-MM-DD). Usalo antes de ofrecer o confirmar un turno.',
+      'Lista horarios libres para una fecha (YYYY-MM-DD). OBLIGATORIO llamarlo antes de ofrecer o confirmar un turno. Los slots que devuelve son los ÚNICOS que podés usar en book_appointment. Siempre pasá durationMinutes según el motivo: evaluación/primera vez 15, ortodoncia/limpieza 15–30, blanqueamiento 60, extracción/resinas 30.',
     parameters: {
       type: 'object',
       properties: {
         date: { type: 'string', description: 'Fecha YYYY-MM-DD' },
-        durationMinutes: { type: 'number', description: 'Duración estimada en minutos' },
+        durationMinutes: {
+          type: 'number',
+          description:
+            'Duración en minutos según motivo (evaluación 15, blanqueamiento 60, ortodoncia/limpieza 30, extracción/resinas 30). Pasalo siempre.',
+        },
       },
       required: ['date'],
     },
@@ -80,7 +87,7 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'book_appointment',
     description:
-      'Agenda un turno REAL. Requiere nombre real (fullName) y teléfono del chat. Primero proponé horario y esperá OK. Si HAS_EXISTING: preguntá al paciente y NO vuelvas a llamar en el mismo turno de tools. Reschedule solo tras “cambialo/pasame” + appointmentId (cancela SOLO ese). Additional solo tras “los dos/sumalo”. Nunca confirmes sin ok:true.',
+      'Agenda un turno REAL. REQUIERE haber llamado list_available_slots primero y que el startTime esté en la lista de esa sesión (NEED_CONFIRM si no). Requiere nombre real (fullName) y teléfono del chat. Devuelve SCHEDULE_CHANGED si la duración excede el slot consultado — en ese caso volvé a llamar list_available_slots con el durationMinutes correcto y confirmá con el paciente. Si HAS_EXISTING: preguntá al paciente y NO vuelvas a llamar en el mismo turno de tools. Reschedule solo tras “cambialo/pasame” + appointmentId (cancela SOLO ese). Additional solo tras “los dos/sumalo”. Nunca confirmes sin ok:true.',
     parameters: {
       type: 'object',
       properties: {
@@ -281,6 +288,7 @@ export async function executeAgentTool(
             date: str('date') || '',
             durationMinutes: num('durationMinutes'),
           })
+          // BUG-04: Guardar slots ofrecidos (whitelist de sesión) con durationMinutes
           if (result.ok && ctx.sessionId) {
             const { saveOfferedSlots } = await import('@/lib/agent-session-bind')
             await saveOfferedSlots(
@@ -289,18 +297,25 @@ export async function executeAgentTool(
                 date: result.date,
                 startTime: s.startTime,
                 endTime: s.endTime,
+                durationMinutes: result.durationMinutes, // BUG-09: necesario para SCHEDULE_CHANGED
               })),
             )
           }
           return result
         }
         case 'find_or_create_patient': {
+          // BUG-11: Si la sesión web ya tiene un phone bindeado, usarlo (no el del modelo)
+          let findPhone = ctx.contactPhone ? undefined : str('phone')
+          if (!ctx.contactPhone && ctx.sessionId) {
+            const boundPhone = await getBoundPhone(ctx.sessionId)
+            if (boundPhone) findPhone = boundPhone
+          }
           const result = await findOrCreatePatient({
             fullName: str('fullName'),
             firstName: str('firstName'),
             lastName: str('lastName'),
-            // En WhatsApp el teléfono del chat manda; no dejar que el modelo invente otro.
-            phone: ctx.contactPhone ? undefined : str('phone'),
+            // En WhatsApp el teléfono del chat manda; en web usar el ya bindeado (BUG-11).
+            phone: findPhone,
             reason: str('reason'),
             contactPhone: ctx.contactPhone || undefined,
           })
@@ -332,14 +347,20 @@ export async function executeAgentTool(
           }
         }
         case 'book_appointment': {
-          // WA: solo contactPhone. Web: phone del paciente (luego se bindea a sessionId).
-          const modelPhone = ctx.contactPhone ? undefined : str('phone')
           const date = str('date') || ''
           const startTime = str('startTime') || ''
           const mode = str('mode') as 'new' | 'reschedule' | 'additional' | undefined
+
+          // BUG-11: Si la sesión web ya tiene un phone bindeado, usarlo (no el del modelo)
+          let modelPhone: string | undefined = ctx.contactPhone ? undefined : str('phone')
+          if (!ctx.contactPhone && ctx.sessionId) {
+            const boundPhone = await getBoundPhone(ctx.sessionId)
+            if (boundPhone) modelPhone = boundPhone
+          }
+
           const last = (ctx.lastUserText || '').toLowerCase()
           const userConfirmed =
-            /\b(dale|ok|okay|sí|si|confirmo|confirmado|ese|esa|perfecto|va|de una|agendalo|agendá|agenda|quiero ese|me sirve|está bien|esta bien)\b/.test(
+            /\b(dale|ok|okay|s[ií]|confirmo|confirmado|ese|esa|perfecto|va|de una|agendalo|agend[aá]|quiero ese|me sirve|est[aá] bien|tom[aá]lo|lo tomo|anotame|anot[aá]|me quedo)\b/.test(
               last,
             ) ||
             mode === 'reschedule' ||
@@ -354,20 +375,52 @@ export async function executeAgentTool(
             } = await import('@/lib/agent-session-bind')
             const state = await getSessionBookingState(ctx.sessionId)
             const key = slotKey({ date, startTime })
-            const wasOffered =
-              state.offeredSlots.length === 0 ||
-              state.offeredSlots.some((s) => slotKey(s) === key)
-            if (!wasOffered) {
-              return {
-                ok: false,
-                code: 'SLOT_TAKEN',
-                error:
-                  'Ese horario no estaba en la lista de disponibles. Volvé a list_available_slots y ofrecé uno de esos.',
+
+            // BUG-04/09: Si se consultaron slots y este no está en la lista → NEED_CONFIRM
+            if (state.offeredSlots.length > 0) {
+              const wasOffered = state.offeredSlots.some((s) => slotKey(s) === key)
+              if (!wasOffered) {
+                return {
+                  ok: false as const,
+                  code: 'NEED_CONFIRM' as const,
+                  error:
+                    'Ese horario no estaba en la lista de disponibles de esta sesión. Llamá list_available_slots para ver los huecos reales y ofrecé uno de esos al paciente.',
+                  nextStep:
+                    `Llamá list_available_slots(date="${date}", durationMinutes=...) → proponé un slot → esperá OK → recién entonces book_appointment.`,
+                }
+              }
+
+              // BUG-09/SCHEDULE_CHANGED: verificar que la duración no exceda el slot ofrecido
+              const offeredSlot = state.offeredSlots.find((s) => slotKey(s) === key)
+              if (offeredSlot?.endTime) {
+                const duration = Math.max(
+                  15,
+                  num('durationMinutes') ?? guessDurationMinutes(str('reason') ?? str('notes') ?? ''),
+                )
+                const rawEndTime = str('endTime')
+                const reqEndTime =
+                  rawEndTime && /^\d{2}:\d{2}$/.test(rawEndTime)
+                    ? rawEndTime
+                    : minutesToTime(parseTimeToMinutes(startTime) + duration)
+                if (reqEndTime > offeredSlot.endTime) {
+                  return {
+                    ok: false as const,
+                    code: 'SCHEDULE_CHANGED' as const,
+                    error: `La duración solicitada (${duration} min, fin ${reqEndTime}) supera el slot ofrecido al paciente (${startTime}–${offeredSlot.endTime}). Llamá list_available_slots(date="${date}", durationMinutes=${duration}) para buscar huecos con la duración correcta y confirmá con el paciente.`,
+                    proposedSlot: {
+                      startTime,
+                      endTime: offeredSlot.endTime,
+                      durationMinutes: offeredSlot.durationMinutes,
+                    },
+                    requestedEndTime: reqEndTime,
+                    requestedDurationMinutes: duration,
+                  }
+                }
               }
             }
-            const proposedKey = state.proposedSlot
-              ? slotKey(state.proposedSlot)
-              : null
+
+            // BUG-09: Propuesta sin confirmar → guardar y pedir OK
+            const proposedKey = state.proposedSlot ? slotKey(state.proposedSlot) : null
             if (!userConfirmed && proposedKey !== key) {
               await saveProposedSlot(ctx.sessionId, {
                 date,
@@ -375,11 +428,13 @@ export async function executeAgentTool(
                 endTime: str('endTime'),
               })
               return {
-                ok: false,
-                code: 'NEED_CONFIRM',
+                ok: false as const,
+                code: 'NEED_CONFIRM' as const,
                 proposed: { date, startTime },
                 error:
-                  'Proponé este horario al paciente y esperá su OK antes de volver a llamar book_appointment.',
+                  'Proponé este horario al paciente y esperá su OK explícito antes de llamar book_appointment.',
+                nextStep:
+                  'Decile al paciente: "¿Te viene bien el [fecha] a las [hora]?" y esperá respuesta.',
               }
             }
             if (!userConfirmed && !proposedKey) {
@@ -389,11 +444,13 @@ export async function executeAgentTool(
                 endTime: str('endTime'),
               })
               return {
-                ok: false,
-                code: 'NEED_CONFIRM',
+                ok: false as const,
+                code: 'NEED_CONFIRM' as const,
                 proposed: { date, startTime },
                 error:
-                  'Proponé este horario al paciente y esperá su OK antes de volver a llamar book_appointment.',
+                  'Proponé este horario al paciente y esperá su OK explícito antes de llamar book_appointment.',
+                nextStep:
+                  'Decile al paciente: "¿Te viene bien el [fecha] a las [hora]?" y esperá respuesta.',
               }
             }
           }
@@ -418,6 +475,7 @@ export async function executeAgentTool(
             allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
             lastUserText: ctx.lastUserText || undefined,
           })
+          // Limpiar proposedSlot tras book exitoso
           if (
             result &&
             typeof result === 'object' &&
@@ -428,6 +486,7 @@ export async function executeAgentTool(
             const { saveProposedSlot } = await import('@/lib/agent-session-bind')
             await saveProposedSlot(ctx.sessionId, null)
           }
+          // BUG-11: Bindear phone solo si no hay bind previo
           if (
             result &&
             typeof result === 'object' &&
@@ -445,22 +504,6 @@ export async function executeAgentTool(
                   ? result.patientId
                   : null,
             })
-          }
-          // Tipificar solape si viene sin code
-          if (
-            result &&
-            typeof result === 'object' &&
-            'ok' in result &&
-            result.ok === false &&
-            !('code' in result)
-          ) {
-            const err = 'error' in result ? String(result.error || '') : ''
-            if (/ocup|solap|clash|libre/i.test(err)) {
-              return { ...result, code: 'SLOT_TAKEN' }
-            }
-            if (/fuera de|laborable|horario/i.test(err)) {
-              return { ...result, code: 'OUT_OF_HOURS' }
-            }
           }
           return result
         }

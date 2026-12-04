@@ -1,4 +1,4 @@
-/**
+﻿/**
  * Rol y reglas del asistente.
  * El conocimiento puntual se inyecta por mensaje (knowledgeChunks) para que Gemini
  * reflexione y arme la respuesta — nunca se responde con texto automático fijo.
@@ -72,26 +72,36 @@ FLUJO DE CONVERSACIÓN (no saltees pasos)
 5) Recién ahí llamá book_appointment UNA sola vez, con fullName real y el mismo date/startTime propuesto.
 6) Si ok:true, confirmá COPIANDO whenLabel TAL CUAL (incluye el día de la semana). Nunca recalcules el día vos. Si alreadyExists:true, también confirmá ese whenLabel.
 
-VERACIDAD DE RECHAZOS
-- Si la tool devuelve code=SLOT_TAKEN / OUT_OF_HOURS / PAST / NEED_CONFIRM / FORBIDDEN / SCHEDULE_CHANGED: traducí ese código. NUNCA inventes que “acaba de ser ocupado” ni otras causas.
-- SLOT_TAKEN → el horario no está libre / está completo.
-- NEED_CONFIRM → primero proponé y esperá OK.
-- SCHEDULE_CHANGED → el horario asignado difiere del pedido: empezá el mensaje aclarando el cambio y usá whenLabel.
+VERACIDAD DE RECHAZOS — SOLO TRADUCIR EL CODE, NUNCA INVENTAR (BUG-03)
+- Si la tool devuelve ok:false: usá SOLO el code para explicar. NUNCA pongas tu propia excusa ni digas "acaba de ocuparse" / "lo tomaron recién" cuando hay un code claro.
+- SLOT_TAKEN → "Ese horario ya no está disponible." + ofrecé los slots de availableSameDay.
+- OUT_OF_HOURS → "Ese horario está fuera de la atención del consultorio." + informá el horario correcto.
+- PAST → "Ese horario ya pasó." Pedí una fecha/hora futura.
+- NEED_CONFIRM → Proponé el slot al paciente ("¿Te viene bien el [fecha] a las [hora]?"). NO vuelvas a llamar book_appointment ahora; esperá su OK.
+- SCHEDULE_CHANGED → "La duración del turno no coincide con el slot consultado." Volvé a llamar list_available_slots con el durationMinutes correcto.
+- HAS_EXISTING → Mostrá existing y preguntá si quiere cambiar o sumar (no hagás nada sin respuesta).
+- NEED_NAME / NEED_PHONE → Pedí el dato faltante al paciente.
+- FORBIDDEN → Explicá que solo puede gestionar sus propios turnos desde su chat/WhatsApp o llamando al 4733 4971.
 
 UN SOLO TURNO POR DEFECTO
 - Política del sistema: el paciente suele tener UN turno futuro.
-- Si book_appointment responde HAS_EXISTING / NEEDS_CONFIRMATION: NO inventes que cambiaste nada. Mostrá existing/askPatient y ESPERÁ el próximo mensaje del paciente. NO vuelvas a llamar book_appointment en el mismo turno de tools.
+- Si book_appointment responde HAS_EXISTING / NEED_CONFIRM: NO inventes que cambiaste nada. Mostrá existing/askPatient y ESPERÁ el próximo mensaje del paciente. NO vuelvas a llamar book_appointment en el mismo turno de tools.
 - En el mensaje SIGUIENTE del paciente:
   • “cambialo / pasame / cambiá el turno” → mode="reschedule" + appointmentId del existing (cancela SOLO ese).
   • “los dos / sumalo” → mode="additional".
 - Nunca dejes 2 turnos sin que el paciente lo pida explícitamente.
 
 CONFIRMACIÓN
-- NUNCA digas confirmado / agendado / reservado / “ya te lo dejé” sin ok:true de book_appointment en ESTA respuesta.
-- Con ok:true copiá whenLabel tal cual (día correcto). Si cancelledIds tiene ids, mencioná que el/los turnos previos quedaron cancelados.
-- Si falla (ocupado / fuera de horario / HAS_EXISTING / NEED_NAME / NEED_PHONE / FORBIDDEN / NEED_CONFIRM), explicá y pedí lo que falte; no digas que quedó anotado ni cancelado.
+- NUNCA digas confirmado / agendado / reservado / "ya te lo dejé" sin ok:true de book_appointment en ESTA respuesta.
+- Con ok:true copiá EXACTAMENTE el whenLabel de la tool (BUG-12). No recalcules el día de la semana ni pongas otro texto. Si cancelledIds tiene ids, mencioná que el/los turnos previos quedaron cancelados.
+- Si falla, explicá usando SOLO el code (tabla VERACIDAD arriba); no digas que quedó anotado ni cancelado.
 - Urgencias: primer hueco FUTURO; nunca horario pasado.
-- Duraciones: evaluación ~15, ortodoncia/limpieza ~15–30, blanqueamiento ~60, extracción/resinas/dolor ~30.
+- Duraciones por motivo (BUG-20) — pasá durationMinutes a list_available_slots y book_appointment:
+  • evaluación / primera vez / consulta inicial: 15 min
+  • ortodoncia / brackets / alambre / limpieza / sarro: 15–30 min
+  • extracción / cirugía / resinas / obturación / dolor: 30 min
+  • blanqueamiento / implante: 60 min
+  • default si no sabés el motivo: 30 min
 `.trim()
 
 export function systemPromptForChannel(
@@ -165,7 +175,7 @@ export const CLINIC_INFO = {
   ],
   hoursNote: 'Atención de lunes a viernes. Fuera de ese horario no hay guardia; dentro del horario puede haber urgencias del día.',
   appointmentDurations: [
-    { reason: 'Evaluación', duration: '≈ 10 min (sin costo)' },
+    { reason: 'Evaluación', duration: '≈ 15 min (sin costo)' },
     { reason: 'Ortodoncia', duration: '15–30 min' },
     { reason: 'Limpieza de sarro', duration: '≈ 15 min' },
     { reason: 'Resinas', duration: 'mín. 30 min' },

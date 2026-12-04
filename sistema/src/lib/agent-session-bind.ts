@@ -4,8 +4,11 @@ import { normalizeUyPhone } from '@/lib/phone'
 
 export type AgentChannel = 'web' | 'whatsapp' | 'admin'
 
+// ── BUG-11 + bind de sesión ───────────────────────────────────────────────────
+
 /**
- * Persiste sessionId → phone (canal web). Upsert liviano vía `prisma db push`.
+ * Persiste sessionId → phone (canal web). BUG-11: inmutable tras el primer bind.
+ * Si la sesión ya tiene un teléfono diferente, el nuevo se ignora y se devuelve el existente.
  */
 export async function bindSessionPhone(input: {
   sessionId?: string | null
@@ -17,6 +20,39 @@ export async function bindSessionPhone(input: {
   const phone = normalizeUyPhone(input.phone)
   if (!sessionId || !phone) return null
 
+  // BUG-11: Comprobar si ya hay un bind para esta sesión
+  const existing = await prisma.agentSessionBind.findUnique({
+    where: { sessionId },
+    select: { phone: true, patientId: true },
+  })
+
+  if (existing) {
+    const existingPhone = normalizeUyPhone(existing.phone) ?? existing.phone
+    if (existingPhone && existingPhone !== phone) {
+      // Sesión ya vinculada a otro teléfono — no remplazar (BUG-11 identidad inmutable)
+      console.warn(
+        `[agent-session-bind] Session ${sessionId} already bound to ${existingPhone}; ignoring rebind to ${phone}`,
+      )
+      // Solo actualizar patientId si no estaba seteado
+      if (input.patientId != null && !existing.patientId) {
+        await prisma.agentSessionBind.update({
+          where: { sessionId },
+          data: { patientId: input.patientId },
+        })
+      }
+      return existingPhone
+    }
+    // Mismo teléfono: actualizar solo patientId si corresponde
+    if (input.patientId != null) {
+      await prisma.agentSessionBind.update({
+        where: { sessionId },
+        data: { patientId: input.patientId },
+      })
+    }
+    return phone
+  }
+
+  // Primer bind: crear el registro (upsert protege contra carrera doble-request)
   await prisma.agentSessionBind.upsert({
     where: { sessionId },
     create: {
@@ -26,7 +62,7 @@ export async function bindSessionPhone(input: {
       patientId: input.patientId ?? null,
     },
     update: {
-      phone,
+      // No sobreescribir phone tras primer bind (ya chequeamos arriba que no existe)
       channel: input.channel || 'web',
       ...(input.patientId != null ? { patientId: input.patientId } : {}),
     },
@@ -44,7 +80,8 @@ export async function getBoundPhone(sessionId?: string | null): Promise<string |
   return normalizeUyPhone(row?.phone) || null
 }
 
-export type SlotRef = { date: string; startTime: string; endTime?: string }
+/** Slot ofrecido/propuesto. durationMinutes se usa para detectar SCHEDULE_CHANGED. */
+export type SlotRef = { date: string; startTime: string; endTime?: string; durationMinutes?: number }
 
 async function ensureSessionRow(sessionId: string) {
   const existing = await prisma.agentSessionBind.findUnique({ where: { sessionId } })
