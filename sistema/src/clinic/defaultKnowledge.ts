@@ -181,4 +181,29 @@ Podés organizar la respuesta de forma amigable (primeras horas / 48 hs / alimen
     channel: 'ambos',
     sortOrder: 70,
   },
+  {
+    slug: 'dolor-urgencia',
+    topic: 'Dolor y urgencias',
+    keywords: [
+      'dolor',
+      'hinchazon',
+      'hinchazón',
+      'fiebre',
+      'urgencia',
+      'emergencia',
+      'trismo',
+      'tragar',
+      'antibiotico',
+      'antibiótico',
+      'absceso',
+    ],
+    context: `Protocolo del consultorio ante dolor/urgencia:
+- No diagnosticar ni indicar antibióticos ni dosis por chat.
+- Señales de alarma (hinchazón facial creciente, fiebre alta, dificultad para tragar o abrir la boca, malestar general): derivar a emergencia médica/hospitalaria de inmediato; no hay guardia odontológica nocturna.
+- Fuera de horario: Tel. 4733 4971 para orientación al día siguiente; priorizar turno de urgencia en el primer horario hábil.
+- Dentro de horario: ofrecer turno de urgencia del día vía este chat.
+- Automedicación / autoextracción: desaconsejar con firmeza.`,
+    channel: 'ambos',
+    sortOrder: 15,
+  },
 ] as const

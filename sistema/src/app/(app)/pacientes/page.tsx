@@ -250,7 +250,7 @@ export default async function PacientesPage({
                     </div>
                   </div>
                   <p className="mt-2 text-xs text-slate-500">
-                    Último turno: {formatDate(last)}
+                    Última visita: {formatDate(last)}
                   </p>
                   <div className="mt-3 grid grid-cols-2 gap-2 text-sm font-medium">
                     <Link
@@ -295,7 +295,7 @@ export default async function PacientesPage({
                     <th className="px-4 py-3 font-semibold">Teléfono</th>
                     <SortTh href={sortHref('doctor')} label="Doctor" active={sort === 'doctor'} dir={dir} />
                     <SortTh href={sortHref('saldo')} label="Saldo" active={sort === 'saldo'} dir={dir} />
-                    <SortTh href={sortHref('ultimoTurno')} label="Último turno" active={sort === 'ultimoTurno'} dir={dir} />
+                    <SortTh href={sortHref('ultimoTurno')} label="Última visita" active={sort === 'ultimoTurno'} dir={dir} />
                     <th className="px-4 py-3 font-semibold">Acciones</th>
                   </tr>
                 </thead>

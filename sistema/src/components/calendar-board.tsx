@@ -398,7 +398,10 @@ export function CalendarBoard({
       </div>
 
       <div className="flex flex-wrap gap-x-3 gap-y-1.5 border-b border-slate-100 px-3 py-2">
-        {AGENDA_COLOR_LEGEND.map((item) => (
+        {(categories.filter((c) => c.isActive).length
+          ? categories.filter((c) => c.isActive).slice(0, 12).map((c) => ({ label: c.name, color: c.color }))
+          : AGENDA_COLOR_LEGEND
+        ).map((item) => (
           <span key={item.label} className="inline-flex items-center gap-1.5 text-[11px] text-slate-600">
             <span
               className="h-3 w-3 shrink-0 rounded-sm border border-black/10 shadow-sm"
@@ -489,7 +492,7 @@ export function CalendarBoard({
               </div>
             ))}
             {monthDays.map((day) => {
-              const items = dayAppointments(day)
+              const items = dayAppointments(day).filter((a) => a.status !== 'CANCELLED')
               const visible = items.slice(0, compact ? 2 : 3)
               const extra = items.length - visible.length
               return (

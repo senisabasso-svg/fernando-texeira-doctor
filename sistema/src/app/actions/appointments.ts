@@ -10,7 +10,14 @@ import { combineClinicDateTime, clinicDateInput, clinicTimeInput, formatClinic }
 import { getSettings, isWorkDay, parseTimeToMinutes } from '@/lib/settings'
 import { patientFullName } from '@/lib/patients'
 
-const statusEnum = z.enum(['SCHEDULED', 'CONFIRMED', 'ATTENDED', 'NO_SHOW', 'CANCELLED'])
+const statusEnum = z.enum([
+  'SCHEDULED',
+  'CONFIRMED',
+  'ATTENDED',
+  'NO_SHOW',
+  'CANCELLED',
+  'UNREGISTERED',
+])
 
 const baseSchema = z.object({
   patientId: z.number().int().positive(),

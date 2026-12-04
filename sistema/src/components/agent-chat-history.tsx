@@ -14,6 +14,7 @@ const TOPICS = [
   { id: 'pagos', label: 'Pagos / precios' },
   { id: 'horarios', label: 'Horarios' },
   { id: 'urgencia', label: 'Dolor / urgencia' },
+  { id: 'general', label: 'General' },
   { id: 'errores', label: 'Errores del bot' },
 ] as const
 
@@ -28,12 +29,15 @@ type LogItem = {
 function detectTopic(question: string, answer: string | null): string {
   const text = `${question} ${answer ?? ''}`.toLowerCase()
   if ((answer ?? '').startsWith('[error]')) return 'Error'
+  // Urgencia primero (BUG-15)
+  if (/dolor|hinchaz|sangr|urgencia|infección|fiebre|trismo|disfagia|molesta/.test(text)) {
+    return 'Urgencia'
+  }
   if (/turno|agenda|cita|reserv/.test(text)) return 'Turnos'
   if (/ortodoncia|bracket|alineador|frenos/.test(text)) return 'Ortodoncia'
   if (/implante/.test(text)) return 'Implantes'
   if (/pago|precio|costo|cosalco|mercado pago|tarjeta/.test(text)) return 'Pagos'
   if (/horario|abre|cierr/.test(text)) return 'Horarios'
-  if (/dolor|hinchaz|sangr|urgencia|infección|molesta/.test(text)) return 'Urgencia'
   return 'General'
 }
 

@@ -16,6 +16,7 @@ import {
   clinicDayBounds,
   clinicMonthBounds,
   clinicWeekBounds,
+  formatClinicEs,
   nowInClinic,
 } from '@/lib/tz'
 import { listAppointmentsInRange, serializeAppointment } from '@/lib/appointment-queries'
@@ -122,8 +123,8 @@ export default async function HomePage({
           )}
           {canAccessClinical(role) && (
             <StatCard
-              href="/agenda"
-              label="Turnos de la semana"
+              href="/agenda?vista=week"
+              label={`Turnos semana (${formatClinicEs(weekBounds.start, 'd/M')}–${formatClinicEs(new Date(weekBounds.end.getTime() - 1), 'd/M')})`}
               value={appointmentsWeek}
               icon={<CalendarDays className="h-4 w-4 text-slate-500" />}
             />

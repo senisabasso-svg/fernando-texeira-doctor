@@ -172,7 +172,7 @@ export default async function InformeFinancieroPage({
 
       <div className="mb-6 grid gap-4 lg:grid-cols-2">
         <BarCompareChart points={barPoints.length ? barPoints : [{ label: '—', income: 0, expense: 0 }]} />
-        <PieChart slices={pieSlices.length ? pieSlices : [{ label: 'Sin datos', value: 1 }]} />
+        <PieChart slices={pieSlices} />
       </div>
 
       <div className="grid gap-4 lg:grid-cols-3">

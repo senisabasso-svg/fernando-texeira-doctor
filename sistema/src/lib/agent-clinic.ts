@@ -1,6 +1,12 @@
 import { AppointmentStatus, Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
-import { getSettings, isWorkDay, parseTimeToMinutes, minutesToTime } from '@/lib/settings'
+import {
+  getSettings,
+  isWorkDay,
+  parseTimeToMinutes,
+  minutesToTime,
+  resolveDayHours,
+} from '@/lib/settings'
 import {
   CLINIC_TZ,
   clinicClockContext,
@@ -45,6 +51,44 @@ export function guessDurationMinutes(reason?: string | null): number {
   if (/extracci[oó]n|cirug/.test(r)) return 30
   if (/resina|obturaci|caries/.test(r)) return 30
   return 30
+}
+
+/** Asigna categoría de agenda según el motivo (BUG-27). */
+async function resolveCategoryIdForReason(reason?: string | null): Promise<number | null> {
+  const r = (reason ?? '').toLowerCase()
+  const candidates: string[] = []
+  if (/evaluaci|entrevista|primera\s*vez|1[ªa]\s*vez/.test(r)) {
+    candidates.push('Entrevista', 'entrevista', 'Primera vez', '1ª vez')
+  } else if (/ortodoncia|bracket/.test(r)) {
+    candidates.push('Ortodoncia')
+  } else if (/cirug|extracci/.test(r)) {
+    candidates.push('CIRUGÍA', 'Cirugía', 'Extracción')
+  } else if (/profilaxis|limpieza|sarro/.test(r)) {
+    candidates.push('Profilaxis')
+  } else if (/urgenc|dolor/.test(r)) {
+    candidates.push('Importante')
+  }
+  if (!candidates.length) candidates.push('Entrevista', 'entrevista', 'Primera vez')
+
+  const cats = await prisma.appointmentCategory.findMany({
+    where: { isActive: true, name: { in: candidates } },
+    select: { id: true, name: true },
+  })
+  for (const name of candidates) {
+    const hit = cats.find((c) => c.name === name)
+    if (hit) return hit.id
+  }
+  // Fallback normalizado
+  const all = await prisma.appointmentCategory.findMany({
+    where: { isActive: true },
+    select: { id: true, name: true },
+  })
+  const { normalizeKey } = await import('@/lib/normalize-text')
+  for (const name of candidates) {
+    const hit = all.find((c) => normalizeKey(c.name) === normalizeKey(name))
+    if (hit) return hit.id
+  }
+  return null
 }
 
 function splitName(fullName: string): { firstName: string; lastName: string } {
@@ -296,8 +340,18 @@ export async function listAvailableSlots(input: {
     }
   }
 
-  const workStart = parseTimeToMinutes(settings.workStartTime)
-  const workEnd = parseTimeToMinutes(settings.workEndTime)
+  const dayHours = resolveDayHours(settings, dayStart)
+  if (!dayHours) {
+    return {
+      ok: false as const,
+      code: 'OUT_OF_HOURS' as const,
+      date: input.date,
+      reason: 'Ese día el consultorio no atiende según el horario configurado.',
+      slots: [] as Array<{ startTime: string; endTime: string }>,
+    }
+  }
+  const workStart = parseTimeToMinutes(dayHours.start)
+  const workEnd = parseTimeToMinutes(dayHours.end)
   const clock = clinicClockContext()
   const nowMinutes =
     input.date === clock.todayIso ? parseTimeToMinutes(clock.timeNow) : -1
@@ -319,7 +373,7 @@ export async function listAvailableSlots(input: {
     dateLabel: formatClinicEs(combineClinicDateTime(input.date, '12:00'), "EEEE d 'de' MMMM 'de' yyyy"),
     doctorId: doctor.id,
     durationMinutes: duration,
-    workHours: `${settings.workStartTime}–${settings.workEndTime}`,
+    workHours: `${dayHours.start}–${dayHours.end}`,
     slots: slots.slice(0, 24),
   }
 }
@@ -628,12 +682,21 @@ export async function bookAppointment(input: {
 
   const startM = parseTimeToMinutes(input.startTime)
   const endM = parseTimeToMinutes(endTime)
-  const workStart = parseTimeToMinutes(settings.workStartTime)
-  const workEnd = parseTimeToMinutes(settings.workEndTime)
+  const dayHours = resolveDayHours(settings, startsAt)
+  if (!dayHours) {
+    return {
+      ok: false as const,
+      code: 'OUT_OF_HOURS' as const,
+      error: 'Ese día el consultorio no atiende según el horario configurado.',
+    }
+  }
+  const workStart = parseTimeToMinutes(dayHours.start)
+  const workEnd = parseTimeToMinutes(dayHours.end)
   if (startM < workStart || endM > workEnd) {
     return {
       ok: false as const,
-      error: `Horario fuera de atención (${settings.workStartTime}–${settings.workEndTime}).`,
+      code: 'OUT_OF_HOURS' as const,
+      error: `Horario fuera de atención (${dayHours.start}–${dayHours.end}).`,
     }
   }
 
@@ -644,6 +707,7 @@ export async function bookAppointment(input: {
     replaceExisting ? 'Reagendado por agente IA' : 'Agendado por agente IA',
   ].filter(Boolean)
 
+  const categoryId = await resolveCategoryIdForReason(input.reason || input.notes)
   const doctorId = patient.doctorId || doctor.id
   const { withDoctorScheduleLock, findOverlapInTx } = await import('@/lib/appointment-lock')
 
@@ -680,6 +744,7 @@ export async function bookAppointment(input: {
       data: {
         patientId,
         doctorId,
+        categoryId: categoryId ?? undefined,
         startsAt,
         endsAt,
         status: 'SCHEDULED',

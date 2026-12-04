@@ -6,17 +6,41 @@ import { requireRole } from '@/lib/auth-guards'
 import { digitsOnly, phoneSearchVariants } from '@/lib/phone'
 
 const TOPICS = {
-  turnos: ['turno', 'agenda', 'cita', 'reserv', 'horario de atención'],
+  urgencia: ['dolor', 'hinchaz', 'sangr', 'urgencia', 'infección', 'fiebre', 'trismo', 'disfagia', 'molesta'],
+  turnos: ['turno', 'agenda', 'cita', 'reserv'],
   ortodoncia: ['ortodoncia', 'bracket', 'brackets', 'alineador', 'frenos'],
   implantes: ['implante', 'implantes'],
   pagos: ['pago', 'pagos', 'precio', 'costo', 'cosalco', 'mercado pago', 'tarjeta'],
   horarios: ['horario', 'abre', 'cierr', 'lunes', 'martes', 'viernes'],
-  urgencia: ['dolor', 'hinchaz', 'sangr', 'urgencia', 'infección', 'molesta'],
 } as const
+
+/** Clasificación exclusiva: urgencia gana sobre el resto. */
+export function classifyChatTopic(question: string, answer: string | null): string {
+  if ((answer ?? '').startsWith('[error]')) return 'errores'
+  const text = `${question} ${answer ?? ''}`.toLowerCase()
+  for (const [key, words] of Object.entries(TOPICS)) {
+    if (words.some((w) => text.includes(w))) return key
+  }
+  return 'general'
+}
 
 function topicWhere(topic: string): Prisma.ChatLogWhereInput | null {
   if (!topic || topic === 'todos') return null
   if (topic === 'errores') return { answer: { startsWith: '[error]' } }
+  if (topic === 'general') {
+    // Sin palabras de temas conocidos y sin error
+    return {
+      AND: [
+        { NOT: { answer: { startsWith: '[error]' } } },
+        ...Object.values(TOPICS).flat().map((w) => ({
+          AND: [
+            { NOT: { question: { contains: w, mode: 'insensitive' as const } } },
+            { NOT: { answer: { contains: w, mode: 'insensitive' as const } } },
+          ],
+        })),
+      ],
+    }
+  }
   const words = TOPICS[topic as keyof typeof TOPICS]
   if (!words) return null
   return {
@@ -135,14 +159,12 @@ export async function listAgentChatLogsAction(filters: ChatLogFilters = {}) {
     horarios: 0,
     urgencia: 0,
     errores: 0,
+    general: 0,
   }
 
   for (const row of allForStats) {
-    const text = `${row.question} ${row.answer ?? ''}`.toLowerCase()
-    if ((row.answer ?? '').startsWith('[error]')) topicStats.errores += 1
-    for (const [key, words] of Object.entries(TOPICS)) {
-      if (words.some((w) => text.includes(w))) topicStats[key] += 1
-    }
+    const key = classifyChatTopic(row.question, row.answer)
+    topicStats[key] = (topicStats[key] ?? 0) + 1
   }
 
   return { total, page, pageSize, items, topicStats }

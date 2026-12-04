@@ -4,6 +4,7 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { requireRole } from '@/lib/auth-guards'
+import { namesMatchNormalized } from '@/lib/normalize-text'
 
 const schema = z.object({
   name: z.string().trim().min(1).max(80),
@@ -33,8 +34,9 @@ export async function createAppointmentCategory(input: z.infer<typeof schema>) {
   const data = schema.parse(input)
   if (data.isActive) await assertUniqueColor(data.color)
 
-  const exists = await prisma.appointmentCategory.findUnique({ where: { name: data.name } })
-  if (exists) throw new Error('Ya existe una categoría con ese nombre.')
+  const allNames = await prisma.appointmentCategory.findMany({ select: { id: true, name: true } })
+  const exists = allNames.find((c) => namesMatchNormalized(c.name, data.name))
+  if (exists) throw new Error(`Ya existe una categoría equivalente: «${exists.name}».`)
 
   const created = await prisma.appointmentCategory.create({ data })
   await prisma.auditLog.create({
@@ -58,10 +60,12 @@ export async function updateAppointmentCategory(
   const data = schema.parse(input)
   if (data.isActive) await assertUniqueColor(data.color, id)
 
-  const otherName = await prisma.appointmentCategory.findFirst({
-    where: { name: data.name, NOT: { id } },
+  const others = await prisma.appointmentCategory.findMany({
+    where: { NOT: { id } },
+    select: { id: true, name: true },
   })
-  if (otherName) throw new Error('Ya existe una categoría con ese nombre.')
+  const otherName = others.find((c) => namesMatchNormalized(c.name, data.name))
+  if (otherName) throw new Error(`Ya existe una categoría equivalente: «${otherName.name}».`)
 
   await prisma.appointmentCategory.update({ where: { id }, data })
   await prisma.auditLog.create({

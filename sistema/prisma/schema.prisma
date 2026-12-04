@@ -127,6 +127,7 @@ enum AppointmentStatus {
   ATTENDED
   NO_SHOW
   CANCELLED
+  UNREGISTERED
 }
 
 model AppointmentCategory {
@@ -298,6 +299,8 @@ model Settings {
   workDays            Int[]        @default([1, 2, 3, 4, 5])
   workStartTime       String       @default("08:00")
   workEndTime         String       @default("20:00")
+  /// Horarios por día ISO 1=lun…7=dom. Ej: {"1":{"start":"10:00","end":"16:00"},"2":{"start":"14:00","end":"19:00"}}
+  workHoursByDay      Json?
   defaultSlotMinutes  Int          @default(30)
   updatedAt           DateTime     @updatedAt
 }
@@ -356,6 +359,10 @@ model AgentSessionBind {
   phone     String
   channel   String   @default("web")
   patientId Int?
+  /// Slots ofrecidos por list_available_slots: [{date,startTime,endTime}]
+  offeredSlots Json?
+  /// Último slot propuesto pendiente de OK: {date,startTime,endTime}
+  proposedSlot Json?
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

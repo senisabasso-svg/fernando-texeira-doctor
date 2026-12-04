@@ -160,9 +160,18 @@ export function PieChart({
       color: palette[i % palette.length]!,
       label: slice.label,
       value: slice.value,
-      pct: Math.round((slice.value / total) * 100),
+      pctRaw: (slice.value / total) * 100,
     }
   })
+
+  function formatPct(pctRaw: number) {
+    if (pctRaw > 0 && pctRaw < 1) return '<1%'
+    if (pctRaw >= 99.5 && usable.length > 1 && pctRaw < 100) return `${pctRaw.toFixed(1)}%`
+    if (Number.isInteger(pctRaw) || Math.abs(pctRaw - Math.round(pctRaw)) < 0.05) {
+      return `${Math.round(pctRaw)}%`
+    }
+    return `${pctRaw.toFixed(1)}%`
+  }
 
   return (
     <div className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
@@ -172,7 +181,7 @@ export function PieChart({
           <svg viewBox="0 0 100 100" className="h-44 w-44 drop-shadow-sm">
             {paths.map((p) => (
               <path key={p.label} d={p.d} fill={p.color} className="transition-opacity hover:opacity-90">
-                <title>{`${p.label}: ${p.value} (${p.pct}%)`}</title>
+                <title>{`${p.label}: ${p.value} (${formatPct(p.pctRaw)})`}</title>
               </path>
             ))}
           </svg>
@@ -193,7 +202,7 @@ export function PieChart({
                 <span className="truncate">{p.label}</span>
               </span>
               <span className="shrink-0 tabular-nums text-slate-500">
-                {p.value} · {p.pct}%
+                {p.value} · {formatPct(p.pctRaw)}
               </span>
             </li>
           ))}

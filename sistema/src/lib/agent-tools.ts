@@ -276,11 +276,24 @@ export async function executeAgentTool(
       switch (name) {
         case 'get_clinic_schedule':
           return await getClinicScheduleInfo()
-        case 'list_available_slots':
-          return await listAvailableSlots({
+        case 'list_available_slots': {
+          const result = await listAvailableSlots({
             date: str('date') || '',
             durationMinutes: num('durationMinutes'),
           })
+          if (result.ok && ctx.sessionId) {
+            const { saveOfferedSlots } = await import('@/lib/agent-session-bind')
+            await saveOfferedSlots(
+              ctx.sessionId,
+              result.slots.map((s) => ({
+                date: result.date,
+                startTime: s.startTime,
+                endTime: s.endTime,
+              })),
+            )
+          }
+          return result
+        }
         case 'find_or_create_patient': {
           const result = await findOrCreatePatient({
             fullName: str('fullName'),
@@ -321,9 +334,73 @@ export async function executeAgentTool(
         case 'book_appointment': {
           // WA: solo contactPhone. Web: phone del paciente (luego se bindea a sessionId).
           const modelPhone = ctx.contactPhone ? undefined : str('phone')
+          const date = str('date') || ''
+          const startTime = str('startTime') || ''
+          const mode = str('mode') as 'new' | 'reschedule' | 'additional' | undefined
+          const last = (ctx.lastUserText || '').toLowerCase()
+          const userConfirmed =
+            /\b(dale|ok|okay|sí|si|confirmo|confirmado|ese|esa|perfecto|va|de una|agendalo|agendá|agenda|quiero ese|me sirve|está bien|esta bien)\b/.test(
+              last,
+            ) ||
+            mode === 'reschedule' ||
+            mode === 'additional' ||
+            typeof args.replaceExisting === 'boolean'
+
+          if (ctx.sessionId && date && startTime) {
+            const {
+              getSessionBookingState,
+              saveProposedSlot,
+              slotKey,
+            } = await import('@/lib/agent-session-bind')
+            const state = await getSessionBookingState(ctx.sessionId)
+            const key = slotKey({ date, startTime })
+            const wasOffered =
+              state.offeredSlots.length === 0 ||
+              state.offeredSlots.some((s) => slotKey(s) === key)
+            if (!wasOffered) {
+              return {
+                ok: false,
+                code: 'SLOT_TAKEN',
+                error:
+                  'Ese horario no estaba en la lista de disponibles. Volvé a list_available_slots y ofrecé uno de esos.',
+              }
+            }
+            const proposedKey = state.proposedSlot
+              ? slotKey(state.proposedSlot)
+              : null
+            if (!userConfirmed && proposedKey !== key) {
+              await saveProposedSlot(ctx.sessionId, {
+                date,
+                startTime,
+                endTime: str('endTime'),
+              })
+              return {
+                ok: false,
+                code: 'NEED_CONFIRM',
+                proposed: { date, startTime },
+                error:
+                  'Proponé este horario al paciente y esperá su OK antes de volver a llamar book_appointment.',
+              }
+            }
+            if (!userConfirmed && !proposedKey) {
+              await saveProposedSlot(ctx.sessionId, {
+                date,
+                startTime,
+                endTime: str('endTime'),
+              })
+              return {
+                ok: false,
+                code: 'NEED_CONFIRM',
+                proposed: { date, startTime },
+                error:
+                  'Proponé este horario al paciente y esperá su OK antes de volver a llamar book_appointment.',
+              }
+            }
+          }
+
           const result = await bookAppointment({
-            date: str('date') || '',
-            startTime: str('startTime') || '',
+            date,
+            startTime,
             endTime: str('endTime'),
             durationMinutes: num('durationMinutes'),
             reason: str('reason'),
@@ -336,11 +413,21 @@ export async function executeAgentTool(
             phone: modelPhone,
             contactPhone: ctx.contactPhone || undefined,
             appointmentId: num('appointmentId'),
-            mode: str('mode') as 'new' | 'reschedule' | 'additional' | undefined,
+            mode,
             replaceExisting: typeof args.replaceExisting === 'boolean' ? args.replaceExisting : undefined,
             allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
             lastUserText: ctx.lastUserText || undefined,
           })
+          if (
+            result &&
+            typeof result === 'object' &&
+            'ok' in result &&
+            result.ok === true &&
+            ctx.sessionId
+          ) {
+            const { saveProposedSlot } = await import('@/lib/agent-session-bind')
+            await saveProposedSlot(ctx.sessionId, null)
+          }
           if (
             result &&
             typeof result === 'object' &&
@@ -358,6 +445,22 @@ export async function executeAgentTool(
                   ? result.patientId
                   : null,
             })
+          }
+          // Tipificar solape si viene sin code
+          if (
+            result &&
+            typeof result === 'object' &&
+            'ok' in result &&
+            result.ok === false &&
+            !('code' in result)
+          ) {
+            const err = 'error' in result ? String(result.error || '') : ''
+            if (/ocup|solap|clash|libre/i.test(err)) {
+              return { ...result, code: 'SLOT_TAKEN' }
+            }
+            if (/fuera de|laborable|horario/i.test(err)) {
+              return { ...result, code: 'OUT_OF_HOURS' }
+            }
           }
           return result
         }

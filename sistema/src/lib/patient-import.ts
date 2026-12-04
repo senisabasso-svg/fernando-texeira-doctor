@@ -261,6 +261,19 @@ export function mapCsvToPatientRows(text: string): {
       obj.notes = [obj.notes, ...extraNotes].filter(Boolean).join(' · ')
     }
 
+    // Evitar concatenar celular+fijo en un solo campo (BUG-05).
+    if (obj.phone && obj.phone.replace(/\D/g, '').length > 11) {
+      const digits = obj.phone.replace(/\D/g, '')
+      const rest = digits.startsWith('598') ? digits.slice(3) : digits
+      if (rest.startsWith('09') && rest.length >= 17) {
+        obj.phone = rest.slice(0, 9)
+        if (!obj.phoneLandline) obj.phoneLandline = rest.slice(9, 17)
+      } else if (rest.startsWith('9') && rest.length >= 16) {
+        obj.phone = `0${rest.slice(0, 8)}`
+        if (!obj.phoneLandline) obj.phoneLandline = rest.slice(8, 16)
+      }
+    }
+
     if (!obj.firstName && !obj.lastName && !obj.documentId && !obj.phone) continue
     if (!obj.firstName) obj.firstName = 'Paciente'
     if (!obj.lastName) obj.lastName = '—'

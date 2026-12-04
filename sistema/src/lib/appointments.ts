@@ -6,6 +6,7 @@ export const APPOINTMENT_STATUS_LABELS: Record<AppointmentStatus, string> = {
   ATTENDED: 'Atendido',
   NO_SHOW: 'No asistió',
   CANCELLED: 'Cancelado',
+  UNREGISTERED: 'Sin registrar',
 }
 
 export const APPOINTMENT_STATUS_STYLES: Record<AppointmentStatus, string> = {
@@ -14,4 +15,5 @@ export const APPOINTMENT_STATUS_STYLES: Record<AppointmentStatus, string> = {
   ATTENDED: 'bg-emerald-50 text-emerald-800',
   NO_SHOW: 'bg-amber-50 text-amber-800',
   CANCELLED: 'bg-slate-100 text-slate-600 line-through',
+  UNREGISTERED: 'bg-orange-50 text-orange-800',
 }

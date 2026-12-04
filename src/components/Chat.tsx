@@ -23,6 +23,31 @@ const WELCOME: ChatMessage = {
   text: `¡Hola! Soy el asistente del consultorio del ${CLINIC_INFO.doctor}. Puedo orientarte sobre cuidados, horarios y servicios. La evaluación no tiene costo; los turnos se piden acá en Consultas (este chat) o al Tel. ${CLINIC_INFO.phoneDisplay}. ¿En qué te ayudo?`,
 }
 
+const CHAT_HISTORY_KEY = 'ft_chat_messages'
+
+function loadStoredMessages(): ChatMessage[] {
+  try {
+    const raw = sessionStorage.getItem(CHAT_HISTORY_KEY)
+    if (!raw) return [WELCOME]
+    const parsed = JSON.parse(raw) as ChatMessage[]
+    if (!Array.isArray(parsed) || parsed.length === 0) return [WELCOME]
+    return parsed
+  } catch {
+    return [WELCOME]
+  }
+}
+
+function renderBotText(text: string) {
+  // Markdown liviano: **negrita** y saltos de línea (BUG-18)
+  const parts = text.split(/(\*\*[^*]+\*\*)/g)
+  return parts.map((part, i) => {
+    if (part.startsWith('**') && part.endsWith('**')) {
+      return <strong key={i}>{part.slice(2, -2)}</strong>
+    }
+    return <span key={i}>{part}</span>
+  })
+}
+
 export function Chat() {
   const [messages, setMessages] = useState<ChatMessage[]>([WELCOME])
   const [input, setInput] = useState('')
@@ -31,6 +56,18 @@ export function Chat() {
   const [ready, setReady] = useState(false)
   const bottomRef = useRef<HTMLDivElement>(null)
   const inputRef = useRef<HTMLTextAreaElement>(null)
+
+  useEffect(() => {
+    setMessages(loadStoredMessages())
+  }, [])
+
+  useEffect(() => {
+    try {
+      sessionStorage.setItem(CHAT_HISTORY_KEY, JSON.stringify(messages))
+    } catch {
+      /* ignore quota */
+    }
+  }, [messages])
 
   useEffect(() => {
     bottomRef.current?.scrollIntoView({ behavior: 'smooth', block: 'end' })
@@ -117,7 +154,9 @@ export function Chat() {
               <img src="/logo.png" alt="" className="bubble-avatar" width={28} height={28} />
             )}
             <div className="bubble-body">
-              <p>{m.text}</p>
+              <p className="whitespace-pre-wrap">
+                {m.role === 'model' ? renderBotText(m.text) : m.text}
+              </p>
             </div>
           </article>
         ))}

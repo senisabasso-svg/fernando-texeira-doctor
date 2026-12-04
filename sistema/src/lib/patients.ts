@@ -72,23 +72,52 @@ export async function getPatientIdsWithDebt(): Promise<number[]> {
   return rows.map((r) => Number(r.patientId))
 }
 
+/** Última visita pasada (no cancelada). */
 export async function getLastAppointmentDates(
   patientIds: number[],
 ): Promise<Map<number, Date>> {
   const map = new Map<number, Date>()
   if (patientIds.length === 0) return map
+  const now = new Date()
 
   const rows = await prisma.appointment.groupBy({
     by: ['patientId'],
     where: {
       patientId: { in: patientIds },
       deletedAt: null,
+      status: { notIn: ['CANCELLED'] },
+      startsAt: { lt: now },
     },
     _max: { startsAt: true },
   })
 
   for (const row of rows) {
     if (row._max.startsAt) map.set(row.patientId, row._max.startsAt)
+  }
+  return map
+}
+
+/** Próximo turno futuro no cancelado. */
+export async function getNextAppointmentDates(
+  patientIds: number[],
+): Promise<Map<number, Date>> {
+  const map = new Map<number, Date>()
+  if (patientIds.length === 0) return map
+  const now = new Date()
+
+  const rows = await prisma.appointment.groupBy({
+    by: ['patientId'],
+    where: {
+      patientId: { in: patientIds },
+      deletedAt: null,
+      status: { notIn: ['CANCELLED'] },
+      startsAt: { gte: now },
+    },
+    _min: { startsAt: true },
+  })
+
+  for (const row of rows) {
+    if (row._min.startsAt) map.set(row.patientId, row._min.startsAt)
   }
   return map
 }

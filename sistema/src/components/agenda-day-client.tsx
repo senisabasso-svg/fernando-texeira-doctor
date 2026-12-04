@@ -195,10 +195,18 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
                       <StatusBadge status={row.status} />
                     </td>
                     <td className="max-w-[180px] truncate px-3 py-2 text-slate-600">
-                      {row.notes ?? '—'}
+                      {formatNotesForStaff(row.notes)}
                     </td>
                     <td className="px-3 py-2 print:hidden">
                       <div className="flex flex-wrap gap-1">
+                        <button
+                          type="button"
+                          disabled={busyId === row.id || row.status === 'CONFIRMED'}
+                          onClick={() => void setStatus(row.id, 'CONFIRMED')}
+                          className="rounded border border-indigo-200 bg-indigo-50 px-2 py-1 text-xs font-semibold text-indigo-800 disabled:opacity-50"
+                        >
+                          Confirmado
+                        </button>
                         <button
                           type="button"
                           disabled={busyId === row.id || row.status === 'ATTENDED'}
@@ -214,6 +222,14 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
                           className="rounded border border-amber-200 bg-amber-50 px-2 py-1 text-xs font-semibold text-amber-800 disabled:opacity-50"
                         >
                           No asistió
+                        </button>
+                        <button
+                          type="button"
+                          disabled={busyId === row.id || row.status === 'CANCELLED'}
+                          onClick={() => void setStatus(row.id, 'CANCELLED')}
+                          className="rounded border border-slate-300 bg-slate-50 px-2 py-1 text-xs font-semibold text-slate-700 disabled:opacity-50"
+                        >
+                          Cancelado
                         </button>
                       </div>
                     </td>
@@ -238,6 +254,17 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
       />
     </div>
   )
+}
+
+function formatNotesForStaff(notes: string | null) {
+  if (!notes?.trim()) return '—'
+  // BUG-30: ocultar metadato interno de migración Fertex
+  const cleaned = notes
+    .replace(/\bfertexApptId\s*:\s*\d+/gi, '')
+    .replace(/\s{2,}/g, ' ')
+    .replace(/^[·\s]+|[·\s]+$/g, '')
+    .trim()
+  return cleaned || '—'
 }
 
 function todayStr() {

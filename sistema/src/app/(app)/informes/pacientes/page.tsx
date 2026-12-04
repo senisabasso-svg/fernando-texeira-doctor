@@ -1,11 +1,9 @@
 import Link from 'next/link'
-import type { ReactNode } from 'react'
 import { requireRole } from '@/lib/auth-guards'
 import { PageHeader } from '@/components/page-header'
 import { DateRangeFilter } from '@/components/date-range-filter'
 import { HorizontalBarChart, PieChart } from '@/components/simple-charts'
 import { ReportExportButtons } from '@/components/report-export-buttons'
-import { MoneyDisplay } from '@/components/money-display'
 import { prisma } from '@/lib/prisma'
 import { toNumber } from '@/lib/money'
 import { patientFullName } from '@/lib/patients'
@@ -253,67 +251,6 @@ export default async function InformePacientesPage({
         />
       </div>
 
-      <div className="mt-6 grid gap-4 lg:grid-cols-3">
-        <RankingTable
-          title="Detalle · agendados"
-          rows={bookedPoints.map((p) => ({
-            label: p.label,
-            href: p.href!,
-            value: <span className="tabular-nums">{p.value}</span>,
-          }))}
-        />
-        <RankingTable
-          title="Detalle · cancelados"
-          rows={cancelledPoints.map((p) => ({
-            label: p.label,
-            href: p.href!,
-            value: <span className="tabular-nums">{p.value}</span>,
-          }))}
-        />
-        <RankingTable
-          title="Detalle · deuda"
-          rows={debtPoints.map((p) => ({
-            label: p.label,
-            href: p.href!,
-            value: <MoneyDisplay value={p.value} emphasize />,
-          }))}
-        />
-      </div>
-    </div>
-  )
-}
-
-function RankingTable({
-  title,
-  rows,
-}: {
-  title: string
-  rows: Array<{ label: string; href: string; value: ReactNode }>
-}) {
-  return (
-    <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
-      <div className="border-b border-slate-100 px-4 py-3 text-sm font-semibold">{title}</div>
-      <table className="min-w-full text-left text-sm">
-        <tbody>
-          {rows.length === 0 ? (
-            <tr>
-              <td className="px-4 py-6 text-slate-500">Sin datos.</td>
-            </tr>
-          ) : (
-            rows.map((r, i) => (
-              <tr key={r.href} className="border-t border-slate-100">
-                <td className="px-4 py-2 text-slate-500">{i + 1}</td>
-                <td className="px-4 py-2">
-                  <Link href={r.href} className="text-slate-800 hover:text-teal-700">
-                    {r.label}
-                  </Link>
-                </td>
-                <td className="px-4 py-2 text-right">{r.value}</td>
-              </tr>
-            ))
-          )}
-        </tbody>
-      </table>
     </div>
   )
 }
