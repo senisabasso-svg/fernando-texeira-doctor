@@ -4,25 +4,7 @@ import type { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { requireRole } from '@/lib/auth-guards'
 import { digitsOnly, phoneSearchVariants } from '@/lib/phone'
-
-const TOPICS = {
-  urgencia: ['dolor', 'hinchaz', 'sangr', 'urgencia', 'infección', 'fiebre', 'trismo', 'disfagia', 'molesta'],
-  turnos: ['turno', 'agenda', 'cita', 'reserv'],
-  ortodoncia: ['ortodoncia', 'bracket', 'brackets', 'alineador', 'frenos'],
-  implantes: ['implante', 'implantes'],
-  pagos: ['pago', 'pagos', 'precio', 'costo', 'cosalco', 'mercado pago', 'tarjeta'],
-  horarios: ['horario', 'abre', 'cierr', 'lunes', 'martes', 'viernes'],
-} as const
-
-/** Clasificación exclusiva: urgencia gana sobre el resto. */
-export function classifyChatTopic(question: string, answer: string | null): string {
-  if ((answer ?? '').startsWith('[error]')) return 'errores'
-  const text = `${question} ${answer ?? ''}`.toLowerCase()
-  for (const [key, words] of Object.entries(TOPICS)) {
-    if (words.some((w) => text.includes(w))) return key
-  }
-  return 'general'
-}
+import { CHAT_TOPICS, classifyChatTopic } from '@/lib/chat-topics'
 
 function topicWhere(topic: string): Prisma.ChatLogWhereInput | null {
   if (!topic || topic === 'todos') return null
@@ -32,7 +14,7 @@ function topicWhere(topic: string): Prisma.ChatLogWhereInput | null {
     return {
       AND: [
         { NOT: { answer: { startsWith: '[error]' } } },
-        ...Object.values(TOPICS).flat().map((w) => ({
+        ...Object.values(CHAT_TOPICS).flat().map((w) => ({
           AND: [
             { NOT: { question: { contains: w, mode: 'insensitive' as const } } },
             { NOT: { answer: { contains: w, mode: 'insensitive' as const } } },
@@ -41,7 +23,7 @@ function topicWhere(topic: string): Prisma.ChatLogWhereInput | null {
       ],
     }
   }
-  const words = TOPICS[topic as keyof typeof TOPICS]
+  const words = CHAT_TOPICS[topic as keyof typeof CHAT_TOPICS]
   if (!words) return null
   return {
     OR: words.flatMap((w) => [
