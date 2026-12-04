@@ -107,7 +107,8 @@ const publicTools: FunctionDeclaration[] = [
   },
   {
     name: 'list_my_appointments',
-    description: 'Lista próximos turnos del paciente según teléfono.',
+    description:
+      'Lista fichas y próximos turnos del teléfono del chat. Usala SIEMPRE si preguntan “¿tengo turno?”, “a qué nombre”, apellido, día u hora. Devuelve patientName completo.',
     parameters: {
       type: 'object',
       properties: {

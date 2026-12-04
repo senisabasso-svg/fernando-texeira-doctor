@@ -8,6 +8,7 @@ import {
   getToolDeclarations,
   toolHadSideEffect,
 } from '@/lib/agent-tools'
+import { listAppointmentsForPhone } from '@/lib/agent-clinic'
 
 export type ChatMessage = {
   role: 'user' | 'model'
@@ -280,10 +281,48 @@ export async function generateClinicReply(input: {
     (input.audio
       ? 'nota de voz del paciente por WhatsApp'
       : 'foto odontológica enviada por el paciente')
+
+  // Preguntas de turno/nombre: el knowledge mete ruido (“evaluación sin costo”) y descarrila.
+  const skipKnowledge =
+    channel === 'whatsapp' &&
+    /\b(turno|turnos|agend|nombre|apellido|qued[oó]|mañana|hoy|horario|hora|cuando|quién|quien)\b/i.test(
+      queryForKnowledge,
+    )
+
   const retrieved =
     channel === 'admin'
       ? 'Modo asistente interno del consultorio. Usá las herramientas para consultar datos reales.'
-      : await retrieveKnowledgeContext(queryForKnowledge, channel === 'whatsapp' ? 'whatsapp' : 'web')
+      : skipKnowledge
+        ? '(Sin notas de knowledge: preguntá por agenda/ficha; usá los datos del teléfono y tools.)'
+        : await retrieveKnowledgeContext(queryForKnowledge, channel === 'whatsapp' ? 'whatsapp' : 'web')
+
+  let phoneAgendaBlock: string | null = null
+  if (channel === 'whatsapp' && input.contactPhone) {
+    try {
+      const agenda = await listAppointmentsForPhone(input.contactPhone)
+      const patientLines =
+        agenda.patients.length === 0
+          ? ['- Sin ficha asociada a este teléfono.']
+          : agenda.patients.map((p) => `- Paciente id=${p.id}: ${p.name}`)
+      const apptLines =
+        agenda.appointments.length === 0
+          ? ['- Sin turnos futuros.']
+          : agenda.appointments.map(
+              (a) =>
+                `- Turno #${a.id}: ${a.date} ${a.startTime}-${a.endTime} a nombre de ${a.patientName} (${a.status})${a.title ? ` · ${a.title}` : ''}`,
+            )
+      phoneAgendaBlock = [
+        'DATOS YA RESUELTOS DE ESTE WHATSAPP (usá esto YA; no gotees info de a poco):',
+        'Pacientes:',
+        ...patientLines,
+        'Próximos turnos:',
+        ...apptLines,
+        'Si preguntan nombre/turno/horario: respondé completo en UN mensaje (nombre + apellido si está, día y hora).',
+      ].join('\n')
+    } catch (err) {
+      console.warn('[gemini] prefetch listAppointmentsForPhone failed', err)
+    }
+  }
 
   const clock = clinicClockContext()
   const metaLines = [
@@ -291,6 +330,7 @@ export async function generateClinicReply(input: {
     `Fecha ISO de hoy: ${clock.todayIso} | Hora actual: ${clock.timeNow}`,
     'Usá SOLO esta fecha/hora para “hoy/mañana”. No inventes el día de la semana.',
     input.contactPhone ? `Teléfono del contacto (WhatsApp): ${input.contactPhone}` : null,
+    phoneAgendaBlock,
     channel === 'admin' ? 'Sos el asistente interno del staff. Respondé con datos reales vía tools.' : null,
   ].filter(Boolean)
 
