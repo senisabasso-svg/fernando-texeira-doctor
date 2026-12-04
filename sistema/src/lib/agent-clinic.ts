@@ -206,14 +206,18 @@ export async function searchPatientsForAgent(q: string, take = 10) {
   })
 }
 
-export async function findOrCreatePatient(input: {
-  fullName?: string
-  firstName?: string
-  lastName?: string
-  phone?: string
-  reason?: string
-  contactPhone?: string
-}) {
+export async function findOrCreatePatient(
+  input: {
+    fullName?: string
+    firstName?: string
+    lastName?: string
+    phone?: string
+    reason?: string
+    contactPhone?: string
+  },
+  opts?: { allowCreate?: boolean },
+) {
+  const allowCreate = opts?.allowCreate !== false
   const phone = normalizeUyPhone(input.phone || input.contactPhone)
   if (!phone) {
     return {
@@ -276,6 +280,21 @@ export async function findOrCreatePatient(input: {
     }
   }
 
+  // RA-02: no crear ficha al solo consultar / proponer; recién al confirmar book.
+  if (!allowCreate) {
+    return {
+      ok: true as const,
+      created: false,
+      patient: null,
+      phone,
+      pendingCreate: true as const,
+      firstName: providedName.firstName,
+      lastName: providedName.lastName,
+      instruction:
+        'Paciente aún no existe. No digas que ya está dado de alta. Continuá ofreciendo horarios; book_appointment creará la ficha al confirmar.',
+    }
+  }
+
   const doctor = await defaultDoctorId()
   const actorId = await systemActorId()
 
@@ -323,13 +342,19 @@ async function hasOverlap(doctorId: string, startsAt: Date, endsAt: Date, exclud
 export async function listAvailableSlots(input: {
   date: string
   durationMinutes?: number
+  /** Motivo: alinea duración con book_appointment (BUG-20). */
+  reason?: string
   doctorId?: string
 }) {
   const settings = await getSettings()
   const doctor = input.doctorId
     ? { id: input.doctorId }
     : await defaultDoctorId()
-  const duration = Math.max(15, input.durationMinutes ?? settings.defaultSlotMinutes)
+  const guessed = input.reason?.trim() ? guessDurationMinutes(input.reason) : null
+  const duration = Math.max(
+    15,
+    input.durationMinutes ?? guessed ?? settings.defaultSlotMinutes,
+  )
   const dayStart = combineClinicDateTime(input.date, '12:00')
   if (!isWorkDay(settings.workDays, dayStart)) {
     return {
@@ -517,37 +542,37 @@ export async function bookAppointment(input: {
     }
   }
 
+  // RA-02: resolver ficha existente sin crear todavía
   if (!patientId) {
-    const result = await findOrCreatePatient({
-      fullName: input.fullName,
-      firstName: input.firstName,
-      lastName: input.lastName,
-      phone,
-      contactPhone: phone,
-      reason: input.reason,
-    })
-    if (!result.ok) return result
-    patientId = result.patient.id
-    try {
-      const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
-      await linkOrphanMediaToPatient(patientId, phone)
-    } catch (err) {
-      console.error('[bookAppointment] linkOrphanMediaToPatient failed', err)
+    const relatedEarly = await findPatientsByPhone(phone)
+    if (relatedEarly.length === 1) {
+      patientId = relatedEarly[0]!.id
+    } else if (relatedEarly.length > 1) {
+      return {
+        ok: false as const,
+        code: 'AMBIGUOUS_PHONE' as const,
+        error:
+          'Hay más de una ficha con este mismo teléfono. Pedí al staff que unifique fichas.',
+        matches: relatedEarly.map((p) => ({
+          id: p.id,
+          name: patientFullName(p),
+          phone: p.phone,
+        })),
+      }
+    } else if (!resolveProvidedName(input)) {
+      return {
+        ok: false as const,
+        code: 'NEED_NAME' as const,
+        error:
+          'Antes de agendar, pedí nombre y apellido. No uses placeholders como “Paciente WhatsApp”.',
+      }
     }
   }
 
-  const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
-  if (isPlaceholderPatientName(patient.firstName, patient.lastName)) {
-    return {
-      ok: false as const,
-      code: 'NEED_NAME' as const,
-      error: 'No se agenda con nombre placeholder. Pedí nombre y apellido al paciente.',
-      patientId,
-    }
-  }
-
-  const related = await findPatientsByPhone(phone || patient.phone || '')
-  const patientIds = Array.from(new Set([patientId, ...related.map((p) => p.id)]))
+  const related = await findPatientsByPhone(phone)
+  const patientIds = Array.from(
+    new Set([...(patientId ? [patientId] : []), ...related.map((p) => p.id)]),
+  )
 
   const mode = input.mode ?? 'new'
   const replaceExisting = Boolean(input.replaceExisting) || mode === 'reschedule'
@@ -561,12 +586,15 @@ export async function bookAppointment(input: {
       formatClinic(a.startsAt, 'HH:mm') === input.startTime,
   )
   if (exactSame) {
+    const existingPatient = patientId
+      ? await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
+      : null
     return {
       ok: true as const,
       alreadyExists: true,
       appointmentId: exactSame.id,
-      patientId,
-      patientName: patientFullName(patient),
+      patientId: patientId!,
+      patientName: existingPatient ? patientFullName(existingPatient) : 'Paciente',
       date: input.date,
       startTime: input.startTime,
       endTime: formatClinic(exactSame.endsAt, 'HH:mm'),
@@ -698,6 +726,39 @@ export async function bookAppointment(input: {
       ok: false as const,
       code: 'OUT_OF_HOURS' as const,
       error: `Horario fuera de atención (${dayHours.start}–${dayHours.end}).`,
+    }
+  }
+
+  // RA-02: alta de ficha solo tras pasar todas las validaciones de agenda
+  if (!patientId) {
+    const created = await findOrCreatePatient(
+      {
+        fullName: input.fullName,
+        firstName: input.firstName,
+        lastName: input.lastName,
+        phone,
+        contactPhone: phone,
+        reason: input.reason,
+      },
+      { allowCreate: true },
+    )
+    if (!created.ok || !created.patient) return created
+    patientId = created.patient.id
+    try {
+      const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
+      await linkOrphanMediaToPatient(patientId, phone)
+    } catch (err) {
+      console.error('[bookAppointment] linkOrphanMediaToPatient failed', err)
+    }
+  }
+
+  const patient = await prisma.patient.findUniqueOrThrow({ where: { id: patientId } })
+  if (isPlaceholderPatientName(patient.firstName, patient.lastName)) {
+    return {
+      ok: false as const,
+      code: 'NEED_NAME' as const,
+      error: 'No se agenda con nombre placeholder. Pedí nombre y apellido al paciente.',
+      patientId,
     }
   }
 

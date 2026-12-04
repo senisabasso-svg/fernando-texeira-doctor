@@ -360,6 +360,24 @@ export async function updateAppointmentStatus(id: number, status: AppointmentSta
   revalidatePath(`/pacientes/${existing.patientId}/turnos`)
 }
 
+/** Cierra días previos: SCHEDULED/CONFIRMED → UNREGISTERED (BUG-10). */
+export async function closePastUnmarkedAppointments() {
+  const session = await requirePathAccess('/agenda')
+  const { markStaleScheduledUnregistered } = await import('@/lib/mark-stale-appointments')
+  const result = await markStaleScheduledUnregistered(prisma)
+  await prisma.auditLog.create({
+    data: {
+      userId: session.user.id,
+      action: 'UPDATE',
+      entity: 'Appointment',
+      entityId: 'bulk',
+      changes: { action: 'mark_stale_unregistered', updated: result.updated },
+    },
+  })
+  revalidateAgenda()
+  return result
+}
+
 export async function softDeleteAppointment(id: number) {
   const session = await requirePathAccess('/agenda')
   const existing = await prisma.appointment.findFirst({

@@ -81,13 +81,18 @@ async function ensureUser(input: {
 
 async function main() {
   // En Railway el seed corre en cada start: si el ADMIN ya existe, no exigir password de seed.
+  // BUG-32: preferir emails reales por env; @consultorio.local solo fallback local
+  const adminEmail = (process.env.ADMIN_EMAIL || 'admin@consultorio.local').toLowerCase()
+  const doctorEmail = (process.env.DOCTOR_EMAIL || 'doctor@consultorio.local').toLowerCase()
+  const assistantEmail = (process.env.ASSISTANT_EMAIL || 'asistente@consultorio.local').toLowerCase()
+
   const existingAdmin = await prisma.user.findUnique({
-    where: { email: 'admin@consultorio.local' },
+    where: { email: adminEmail },
   })
   const admin =
     existingAdmin ??
     (await ensureUser({
-      email: 'admin@consultorio.local',
+      email: adminEmail,
       name: 'Administrador',
       role: Role.ADMIN,
       password: resolveSeedAdminPassword(),
@@ -99,7 +104,7 @@ async function main() {
 
   // Demos solo en local. En prod: no crear con Doctor123!/Asistente123!.
   const doctor = await ensureUser({
-    email: 'doctor@consultorio.local',
+    email: doctorEmail,
     name: 'Dr. Fernando Texeira Núñez',
     role: Role.DOCTOR,
     password: process.env.SEED_DOCTOR_PASSWORD ?? 'Doctor123!',
@@ -110,7 +115,7 @@ async function main() {
   })
 
   await ensureUser({
-    email: 'asistente@consultorio.local',
+    email: assistantEmail,
     name: 'Asistente',
     role: Role.ASSISTANT,
     password: process.env.SEED_ASSISTANT_PASSWORD ?? 'Asistente123!',

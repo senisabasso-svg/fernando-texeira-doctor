@@ -41,7 +41,7 @@ Datos útiles: nombre, teléfono y motivo.
 Ideal: sacar turno con ~1 semana de anticipación para coincidir con el horario deseado.
 Si el paciente es flexible con el horario, puede pedir en cualquier momento.
 Hay turnos de urgencia en el día (dentro del horario de atención).
-Duraciones aproximadas: evaluación ~10 min; ortodoncia 15–30 min según el trabajo; limpieza de sarro ~15 min; resinas mínimo 30 min (depende de cuántas); extracción ~30 min.
+Duraciones aproximadas: evaluación ~15 min; ortodoncia 15–30 min según el trabajo; limpieza de sarro ~15 min; resinas mínimo 30 min (depende de cuántas); extracción ~30 min.
 La evaluación no tiene costo.`,
     channel: 'ambos',
     sortOrder: 20,
@@ -116,13 +116,12 @@ Nunca digas que no atienden a algún paciente; orientá con profesionalismo a ev
       'chicle',
       'palomitas',
       'pochoclo',
-      'ibuprofeno',
       'molesta',
       'duele',
     ],
     context: `Notas del consultorio sobre ortodoncia:
-- Tras colocar/ajustar: no necesariamente “duele”; puede molestar. Si molesta mucho, pueden tomar ibuprofeno.
-- Alambre suelto: a veces se puede acomodar con pinza de cejas; si no pueden y pincha, deben venir.
+- Tras colocar/ajustar: no necesariamente “duele”; puede molestar. Si molesta mucho, consultá en el consultorio antes de automedicarte; no indiques dosis por este canal.
+- Alambre suelto o que pincha: cubrir con cera de ortodoncia si tienen y venir al consultorio. No manipular el alambre con herramientas en casa.
 - Bracket despegado: pedir turno y venir a recementar, sobre todo si el próximo control está lejos.
 - Mate: sí se puede. Evitar dulces pegajosos, chicles, palomitas, nueces, hielo, alimentos duros y bebidas azucaradas.
 - Faltar a un control atrasa el tratamiento.

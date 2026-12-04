@@ -166,10 +166,9 @@ export function PieChart({
 
   function formatPct(pctRaw: number) {
     if (pctRaw > 0 && pctRaw < 1) return '<1%'
-    if (pctRaw >= 99.5 && usable.length > 1 && pctRaw < 100) return `${pctRaw.toFixed(1)}%`
-    if (Number.isInteger(pctRaw) || Math.abs(pctRaw - Math.round(pctRaw)) < 0.05) {
-      return `${Math.round(pctRaw)}%`
-    }
+    // Nunca redondear a 100% si hay más de una porción (BUG-17 / RA-01)
+    if (usable.length > 1 && pctRaw >= 99.5 && pctRaw < 100) return `${pctRaw.toFixed(1)}%`
+    if (pctRaw === 100 || (usable.length === 1 && pctRaw >= 99.5)) return '100%'
     return `${pctRaw.toFixed(1)}%`
   }
 

@@ -5,32 +5,27 @@
  *   npx tsx scripts/mark-stale-scheduled-unregistered.ts --apply
  */
 import { PrismaClient } from '@prisma/client'
+import { markStaleScheduledUnregistered } from '../src/lib/mark-stale-appointments'
 
 const prisma = new PrismaClient()
 
 async function main() {
   const apply = process.argv.includes('--apply')
-  const cutoff = new Date()
-  // Solo días civiles anteriores (antes de hoy 00:00 Montevideo approx via UTC-3 noon yesterday)
-  cutoff.setHours(0, 0, 0, 0)
-
-  const statuses = ['SCHEDULED', 'CONFIRMED'] as Array<'SCHEDULED' | 'CONFIRMED'>
-  const where = {
-    deletedAt: null,
-    status: { in: statuses },
-    startsAt: { lt: cutoff },
-  }
-
-  const count = await prisma.appointment.count({ where })
-  console.log(apply ? 'MODE: APPLY' : 'MODE: DRY-RUN', { count, cutoff: cutoff.toISOString() })
-
-  if (apply && count > 0) {
-    const res = await prisma.appointment.updateMany({
-      where,
-      data: { status: 'UNREGISTERED' },
+  if (!apply) {
+    const cutoff = new Date()
+    cutoff.setHours(0, 0, 0, 0)
+    const count = await prisma.appointment.count({
+      where: {
+        deletedAt: null,
+        status: { in: ['SCHEDULED', 'CONFIRMED'] },
+        startsAt: { lt: cutoff },
+      },
     })
-    console.log({ updated: res.count })
+    console.log('MODE: DRY-RUN', { count, cutoff: cutoff.toISOString() })
+    return
   }
+  const result = await markStaleScheduledUnregistered(prisma)
+  console.log('MODE: APPLY', { updated: result.updated, cutoff: result.cutoff.toISOString() })
 }
 
 main()

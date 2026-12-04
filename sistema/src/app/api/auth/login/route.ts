@@ -34,6 +34,12 @@ export async function POST(req: Request) {
     return jsonCors(req, { error: 'Credenciales incorrectas' }, { status: 401 })
   }
 
+  // RA-03: cookie HttpOnly en lugar de devolver el JWT al localStorage del sitio público
   const token = signSiteToken({ sub: admin.id, email: admin.email })
-  return jsonCors(req, { token, email: admin.email })
+  const res = jsonCors(req, { ok: true, email: admin.email })
+  res.headers.append(
+    'Set-Cookie',
+    `ft_site_session=${encodeURIComponent(token)}; Path=/; HttpOnly; Secure; SameSite=Lax; Max-Age=${60 * 60 * 12}`,
+  )
+  return res
 }

@@ -12,6 +12,7 @@ import { listAppointmentMediaAction } from '@/app/actions/patient-media'
 import { PatientCombobox, type PatientOption } from './patient-combobox'
 import { ConfirmDialog } from './confirm-dialog'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
+import { stripMigrationNotes } from '@/lib/migration-notes'
 
 const inputClass =
   'w-full rounded-lg border border-slate-300 px-3 py-2 text-sm outline-none focus:border-teal-600 focus:ring-2 focus:ring-teal-200'
@@ -139,7 +140,7 @@ export function AppointmentFormDialog({
       setEndTime(endStr)
       setStatus(appointment.status)
       setIsImportant(appointment.isImportant)
-      setNotes(appointment.notes ?? '')
+      setNotes(stripMigrationNotes(appointment.notes) ?? '')
     } else {
       setPatient(initial?.patient ?? null)
       setDoctorId(initial?.doctorId || initial?.patient?.doctorId || doctors[0]?.id || '')

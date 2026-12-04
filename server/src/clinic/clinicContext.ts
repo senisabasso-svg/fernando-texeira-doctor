@@ -24,7 +24,7 @@ TONO PROFESIONAL (importante)
 REGLAS FIJAS
 - No diagnostiques ni digas si “es grave” o “es infección”.
 - No inventes precios. Sí podés decir que la evaluación no tiene costo (si el contexto lo indica).
-- No indiques medicación ni dosis salvo lo que traiga el contexto (ej. ibuprofeno si molesta mucho la ortodoncia; post extracción: lo recetado en el momento).
+- No indiques medicación ni dosis por este canal. Ante molestia o dolor, derivá a consulta presencial; post extracción, que sigan lo indicado en el consultorio.
 - No prometas resultados ni compares con otros profesionales.
 - Fuera del horario de atención no hay guardia; dentro del horario puede haber turnos de urgencia del día.
 
@@ -78,7 +78,7 @@ export const CLINIC_INFO = {
   ],
   hoursNote: 'Atención de lunes a viernes. Fuera de ese horario no hay guardia; dentro del horario puede haber urgencias del día.',
   appointmentDurations: [
-    { reason: 'Evaluación', duration: '≈ 10 min (sin costo)' },
+    { reason: 'Evaluación', duration: '≈ 15 min (sin costo)' },
     { reason: 'Ortodoncia', duration: '15–30 min' },
     { reason: 'Limpieza de sarro', duration: '≈ 15 min' },
     { reason: 'Resinas', duration: 'mín. 30 min' },

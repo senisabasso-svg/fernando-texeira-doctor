@@ -275,8 +275,14 @@ export function mapCsvToPatientRows(text: string): {
     }
 
     if (!obj.firstName && !obj.lastName && !obj.documentId && !obj.phone) continue
-    if (!obj.firstName) obj.firstName = 'Paciente'
-    if (!obj.lastName) obj.lastName = '—'
+    if (!obj.firstName?.trim()) {
+      errors.push(`Fila sin nombre: se omitió (doc=${obj.documentId || '—'})`)
+      continue
+    }
+    if (!obj.lastName?.trim() || obj.lastName.trim() === '—') {
+      errors.push(`Fila sin apellido real: se omitió (${obj.firstName})`)
+      continue
+    }
     rows.push(obj)
   }
 

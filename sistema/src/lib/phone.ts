@@ -11,8 +11,8 @@ export function normalizeUyPhone(raw?: string | null): string | null {
   if (!d) return null
 
   if (d.startsWith('598')) d = d.slice(3)
+  // Celular UY: 9xxxxxxx (8) → 09xxxxxxx. No tocar 9 dígitos que ya traen 0.
   if (d.length === 8 && d.startsWith('9')) d = `0${d}`
-  if (d.length === 9 && d.startsWith('9')) d = `0${d}`
   return d
 }
 

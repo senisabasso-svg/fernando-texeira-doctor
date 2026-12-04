@@ -106,7 +106,15 @@ export default async function InformePacientesPage({
     href: `/pacientes/${r.patientId}`,
   }))
 
-  const statusOrder = ['SCHEDULED', 'CONFIRMED', 'ATTENDED', 'NO_SHOW', 'CANCELLED'] as const
+  // Misma población en ambos gráficos (incluye UNREGISTERED) — RA-01
+  const statusOrder = [
+    'SCHEDULED',
+    'CONFIRMED',
+    'ATTENDED',
+    'NO_SHOW',
+    'CANCELLED',
+    'UNREGISTERED',
+  ] as const
   const statusMap = new Map(statusCounts.map((r) => [r.status, r._count._all]))
   const statusPie = statusOrder
     .map((status) => ({
@@ -115,10 +123,9 @@ export default async function InformePacientesPage({
     }))
     .filter((s) => s.value > 0)
 
+  const periodTotal = statusPie.reduce((acc, s) => acc + s.value, 0)
   const cancelledTotal = statusMap.get('CANCELLED') ?? 0
-  const keptTotal = [...statusMap.entries()]
-    .filter(([s]) => s !== 'CANCELLED')
-    .reduce((acc, [, n]) => acc + n, 0)
+  const keptTotal = Math.max(0, periodTotal - cancelledTotal)
   const outcomePie = [
     { label: 'Vigentes / otros', value: keptTotal },
     { label: 'Canceladas', value: cancelledTotal },
@@ -208,9 +215,9 @@ export default async function InformePacientesPage({
           <PieChart
             title="Turnos por estado"
             donut
-            centerLabel="estados"
+            centerLabel="turnos"
             slices={statusPie}
-            colors={['#1d4ed8', '#0891b2', '#0f766e', '#b45309', '#be123c']}
+            colors={['#1d4ed8', '#0891b2', '#0f766e', '#b45309', '#be123c', '#ea580c']}
             emptyLabel="Sin turnos en el período."
           />
           <PieChart

@@ -77,11 +77,11 @@ export default async function PacientesPage({
   let balances = await getPatientBalances(patients.map((p) => p.id))
   let lastAppointments = await getLastAppointmentDates(patients.map((p) => p.id))
 
-  if (sort === 'saldo' || sort === 'ultimoTurno' || sort === 'cedula') {
-    // Orden global en memoria + página: saldo, última visita o CI numérica.
+  if (sort === 'saldo' || sort === 'ultimoTurno' || sort === 'cedula' || sort === 'nombre') {
+    // Orden global en memoria + página (CI numérica / nombre case-insensitive).
     const allRows = await prisma.patient.findMany({
       where,
-      select: { id: true, documentId: true },
+      select: { id: true, documentId: true, firstName: true, lastName: true },
     })
     const allIds = allRows.map((p) => p.id)
 
@@ -101,6 +101,12 @@ export default async function PacientesPage({
           const ad = lastAppointments.get(a.id)?.getTime() ?? 0
           const bd = lastAppointments.get(b.id)?.getTime() ?? 0
           return dir === 'asc' ? ad - bd : bd - ad
+        }
+        if (sort === 'nombre') {
+          const cmp = a.lastName.localeCompare(b.lastName, 'es', { sensitivity: 'base' })
+          if (cmp !== 0) return dir === 'asc' ? cmp : -cmp
+          const cmp2 = a.firstName.localeCompare(b.firstName, 'es', { sensitivity: 'base' })
+          return dir === 'asc' ? cmp2 : -cmp2
         }
         const av = digitsOnly(a.documentId || '').padStart(8, '0')
         const bv = digitsOnly(b.documentId || '').padStart(8, '0')

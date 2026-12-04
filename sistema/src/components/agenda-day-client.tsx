@@ -4,7 +4,11 @@ import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import type { AppointmentStatus } from '@prisma/client'
 import { MessageCircle } from 'lucide-react'
-import { updateAppointmentStatus } from '@/app/actions/appointments'
+import {
+  closePastUnmarkedAppointments,
+  updateAppointmentStatus,
+} from '@/app/actions/appointments'
+import { stripMigrationNotes } from '@/lib/migration-notes'
 import { WhatsAppButton } from './whatsapp-button'
 import { DayRemindersDialog } from './day-reminders-dialog'
 import { StatusBadge } from './status-badge'
@@ -56,6 +60,26 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
     }
   }
 
+  async function closePastDays() {
+    if (
+      !window.confirm(
+        '¿Pasar a «Sin registrar» todos los turnos de días anteriores que siguen en Agendado o Confirmado?',
+      )
+    ) {
+      return
+    }
+    setBusyId(-1)
+    try {
+      const res = await closePastUnmarkedAppointments()
+      window.alert(`Listo: ${res.updated} turno(s) marcados como Sin registrar.`)
+      startTransition(() => router.refresh())
+    } catch (err) {
+      window.alert(err instanceof Error ? err.message : 'No se pudo cerrar.')
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   return (
     <div>
       <div className="mb-4 flex flex-wrap items-center gap-2 print:hidden">
@@ -71,6 +95,14 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
         >
           Mañana
         </a>
+        <button
+          type="button"
+          disabled={pending || busyId !== null}
+          onClick={() => void closePastDays()}
+          className="rounded-lg border border-amber-300 bg-amber-50 px-3 py-1.5 text-sm font-medium text-amber-900 hover:bg-amber-100 disabled:opacity-50"
+        >
+          Cerrar días previos
+        </button>
         <form method="get" action="/agenda/dia" className="flex items-center gap-2">
           <input
             type="date"
@@ -257,14 +289,7 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
 }
 
 function formatNotesForStaff(notes: string | null) {
-  if (!notes?.trim()) return '—'
-  // BUG-30: ocultar metadato interno de migración Fertex
-  const cleaned = notes
-    .replace(/\bfertexApptId\s*:\s*\d+/gi, '')
-    .replace(/\s{2,}/g, ' ')
-    .replace(/^[·\s]+|[·\s]+$/g, '')
-    .trim()
-  return cleaned || '—'
+  return stripMigrationNotes(notes) || '—'
 }
 
 function todayStr() {

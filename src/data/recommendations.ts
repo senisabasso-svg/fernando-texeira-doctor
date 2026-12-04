@@ -151,7 +151,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     id: 'cli-duraciones',
     category: 'consultorio',
     title: 'Duración de los turnos',
-    body: 'Evaluación ≈ 10 min · Ortodoncia 15–30 min · Limpieza de sarro ≈ 15 min · Resinas mín. 30 min · Extracción ≈ 30 min.',
+    body: 'Evaluación ≈ 15 min · Ortodoncia 15–30 min · Limpieza de sarro ≈ 15 min · Resinas mín. 30 min · Extracción ≈ 30 min.',
   },
   {
     id: 'cli-pagos',

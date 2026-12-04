@@ -64,6 +64,10 @@ const publicTools: FunctionDeclaration[] = [
           description:
             'Duración en minutos según motivo (evaluación 15, blanqueamiento 60, ortodoncia/limpieza 30, extracción/resinas 30). Pasalo siempre.',
         },
+        reason: {
+          type: 'string',
+          description: 'Motivo (evaluación, ortodoncia, etc.) para alinear la duración si no pasás durationMinutes.',
+        },
       },
       required: ['date'],
     },
@@ -71,7 +75,7 @@ const publicTools: FunctionDeclaration[] = [
   {
     name: 'find_or_create_patient',
     description:
-      'Busca por teléfono (preferí el del chat WhatsApp) o crea paciente. OBLIGATORIO pasar nombre y apellido reales. Si responde NEED_NAME / NEED_PHONE, pedí eso al paciente y no inventes datos.',
+      'Busca paciente por teléfono (no crea ficha). OBLIGATORIO pasar nombre y apellido reales. Si pendingCreate=true, la ficha se creará recién al confirmar book_appointment. Si NEED_NAME / NEED_PHONE, pedí eso al paciente.',
     parameters: {
       type: 'object',
       properties: {
@@ -284,9 +288,12 @@ export async function executeAgentTool(
         case 'get_clinic_schedule':
           return await getClinicScheduleInfo()
         case 'list_available_slots': {
+          const reason = str('reason')
           const result = await listAvailableSlots({
             date: str('date') || '',
-            durationMinutes: num('durationMinutes'),
+            durationMinutes:
+              num('durationMinutes') ?? (reason ? guessDurationMinutes(reason) : undefined),
+            reason,
           })
           // BUG-04: Guardar slots ofrecidos (whitelist de sesión) con durationMinutes
           if (result.ok && ctx.sessionId) {
@@ -310,34 +317,61 @@ export async function executeAgentTool(
             const boundPhone = await getBoundPhone(ctx.sessionId)
             if (boundPhone) findPhone = boundPhone
           }
-          const result = await findOrCreatePatient({
-            fullName: str('fullName'),
-            firstName: str('firstName'),
-            lastName: str('lastName'),
-            // En WhatsApp el teléfono del chat manda; en web usar el ya bindeado (BUG-11).
-            phone: findPhone,
-            reason: str('reason'),
-            contactPhone: ctx.contactPhone || undefined,
-          })
+          // RA-02: solo lookup; el alta ocurre en book_appointment confirmado
+          const result = await findOrCreatePatient(
+            {
+              fullName: str('fullName'),
+              firstName: str('firstName'),
+              lastName: str('lastName'),
+              phone: findPhone,
+              reason: str('reason'),
+              contactPhone: ctx.contactPhone || undefined,
+            },
+            { allowCreate: false },
+          )
           if (!result.ok) return result
+
+          const phoneForBind =
+            result.patient?.phone ||
+            ('phone' in result ? result.phone : null) ||
+            findPhone ||
+            ctx.contactPhone
+
+          if (!ctx.contactPhone && ctx.sessionId && phoneForBind) {
+            await bindSessionPhone({
+              sessionId: ctx.sessionId,
+              phone: phoneForBind,
+              channel: ctx.channel || 'web',
+              patientId: result.patient?.id ?? null,
+            })
+          }
+
+          if (!result.patient) {
+            return {
+              ok: true,
+              created: false,
+              found: false,
+              pendingCreate: true,
+              phone: phoneForBind,
+              firstName: 'firstName' in result ? result.firstName : undefined,
+              lastName: 'lastName' in result ? result.lastName : undefined,
+              instruction:
+                result.instruction ||
+                'Paciente no existe aún; se creará al confirmar el turno con book_appointment.',
+            }
+          }
+
           try {
             const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
             await linkOrphanMediaToPatient(result.patient.id, result.patient.phone)
           } catch (err) {
             console.error('[agent-tools] linkOrphanMediaToPatient failed', err)
           }
-          // Web: vincular sessionId → phone para cancel/list posteriores.
-          if (!ctx.contactPhone && ctx.sessionId) {
-            await bindSessionPhone({
-              sessionId: ctx.sessionId,
-              phone: result.patient.phone,
-              channel: ctx.channel || 'web',
-              patientId: result.patient.id,
-            })
-          }
+
           return {
             ok: true,
-            created: result.created,
+            created: false,
+            found: true,
             patient: {
               id: result.patient.id,
               firstName: result.patient.firstName,
