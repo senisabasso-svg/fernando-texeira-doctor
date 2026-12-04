@@ -43,7 +43,7 @@ export function DevelopmentRequestsPanel({ items }: { items: DevelopmentRequestI
       >
         <h2 className="text-sm font-semibold text-slate-900">Nueva solicitud</h2>
         <p className="mt-1 text-sm text-slate-600">
-          Contá la mejora, bug o idea. Queda registrada con tu nombre y la fecha.
+          Contá la mejora o idea. Queda registrada con tu nombre y la fecha.
         </p>
         <textarea
           value={message}

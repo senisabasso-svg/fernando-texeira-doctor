@@ -22,7 +22,7 @@ export default async function SolicitudesDesarrolloPage() {
     <div>
       <PageHeader
         title="Solicitudes desarrollo"
-        description="Pedidos de mejoras, ideas y bugs del equipo. Todos pueden cargar y ver el listado."
+        description="Pedidos de mejoras e ideas del equipo. Todos pueden cargar y ver el listado."
       />
       <DevelopmentRequestsPanel items={items} />
     </div>
