@@ -3,10 +3,17 @@
 import { useRouter } from 'next/navigation'
 import { useState, useTransition } from 'react'
 import type { AppointmentStatus } from '@prisma/client'
+import { MessageCircle } from 'lucide-react'
 import { updateAppointmentStatus } from '@/app/actions/appointments'
 import { WhatsAppButton } from './whatsapp-button'
+import { DayRemindersDialog } from './day-reminders-dialog'
 import { StatusBadge } from './status-badge'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
+import {
+  appointmentTimeLabel,
+  buildAppointmentReminderMessage,
+  isReminderCandidate,
+} from '@/lib/appointment-reminder'
 
 export type DayRow = {
   id: number
@@ -36,6 +43,8 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
   const router = useRouter()
   const [pending, startTransition] = useTransition()
   const [busyId, setBusyId] = useState<number | null>(null)
+  const [remindersOpen, setRemindersOpen] = useState(false)
+  const reminderCount = rows.filter((r) => isReminderCandidate(r.status)).length
 
   async function setStatus(id: number, status: AppointmentStatus) {
     setBusyId(id)
@@ -90,6 +99,19 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
         </form>
         <button
           type="button"
+          onClick={() => setRemindersOpen(true)}
+          className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+        >
+          <MessageCircle className="h-4 w-4" />
+          Avisar turnos
+          {reminderCount > 0 ? (
+            <span className="rounded-full bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+              {reminderCount}
+            </span>
+          ) : null}
+        </button>
+        <button
+          type="button"
           onClick={() => window.print()}
           className="ml-auto rounded-lg border border-slate-300 bg-white px-3 py-1.5 text-sm font-medium hover:bg-slate-50"
         >
@@ -124,17 +146,12 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
               </tr>
             ) : (
               rows.map((row) => {
-                const start = new Date(row.startsAt).toLocaleTimeString('en-GB', {
-                  timeZone: 'America/Montevideo',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false,
-                })
-                const end = new Date(row.endsAt).toLocaleTimeString('en-GB', {
-                  timeZone: 'America/Montevideo',
-                  hour: '2-digit',
-                  minute: '2-digit',
-                  hour12: false,
+                const start = appointmentTimeLabel(row.startsAt)
+                const end = appointmentTimeLabel(row.endsAt)
+                const reminderMessage = buildAppointmentReminderMessage({
+                  firstName: row.patient.firstName,
+                  dateIsoYmd: date,
+                  startsAtIso: row.startsAt,
                 })
                 return (
                   <tr key={row.id} className="border-t border-slate-100">
@@ -155,7 +172,7 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
                         <span className="print:hidden">
                           <WhatsAppButton
                             phone={row.patient.phone}
-                            message={`Hola ${row.patient.firstName}, te recordamos tu turno hoy a las ${start} en el consultorio.`}
+                            message={reminderMessage}
                             label="WhatsApp"
                           />
                         </span>
@@ -211,6 +228,14 @@ export function AgendaDayClient({ rows, dateLabel, doctors, doctorId, date }: Pr
         Estados posibles:{' '}
         {Object.values(APPOINTMENT_STATUS_LABELS).join(', ')}
       </p>
+
+      <DayRemindersDialog
+        open={remindersOpen}
+        onClose={() => setRemindersOpen(false)}
+        date={date}
+        dateLabel={dateLabel}
+        rows={rows}
+      />
     </div>
   )
 }

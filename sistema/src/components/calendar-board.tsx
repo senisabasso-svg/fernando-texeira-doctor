@@ -22,15 +22,17 @@ import {
   startOfWeek,
 } from 'date-fns'
 import { es } from 'date-fns/locale'
-import { Check, ChevronLeft, ChevronRight } from 'lucide-react'
+import { Check, ChevronLeft, ChevronRight, MessageCircle } from 'lucide-react'
 import type { AppointmentStatus } from '@prisma/client'
 import {
   AppointmentFormDialog,
   type CalendarAppointment,
 } from './appointment-form-dialog'
 import { ConfirmDialog } from './confirm-dialog'
+import { DayRemindersDialog } from './day-reminders-dialog'
 import { rescheduleAppointment } from '@/app/actions/appointments'
 import { APPOINTMENT_STATUS_LABELS } from '@/lib/appointments'
+import { isReminderCandidate } from '@/lib/appointment-reminder'
 import { AGENDA_COLOR_LEGEND, contrastTextOn } from '@/lib/appointment-category-colors'
 import { parseTimeToMinutes, minutesToTime } from '@/lib/settings'
 
@@ -176,6 +178,7 @@ export function CalendarBoard({
     nextLabel: string
   } | null>(null)
   const [busy, setBusy] = useState(false)
+  const [remindersOpen, setRemindersOpen] = useState(false)
 
   const workStart = parseTimeToMinutes(workStartTime)
   const workEnd = parseTimeToMinutes(workEndTime)
@@ -248,6 +251,11 @@ export function CalendarBoard({
       )
       .sort((a, b) => +new Date(a.startsAt) - +new Date(b.startsAt))
   }
+
+  const reminderDate = format(cursor, 'yyyy-MM-dd')
+  const reminderRows = dayAppointments(cursor)
+  const reminderCount = reminderRows.filter((a) => isReminderCandidate(a.status)).length
+  const reminderDateLabel = format(cursor, "EEEE d 'de' MMMM yyyy", { locale: es })
 
   function openNew(day: Date, time?: string) {
     const date = format(day, 'yyyy-MM-dd')
@@ -356,7 +364,7 @@ export function CalendarBoard({
           {pending && <span className="text-xs text-slate-400">Actualizando…</span>}
         </div>
 
-        <div className="flex flex-wrap gap-1">
+        <div className="flex flex-wrap items-center gap-1">
           {(['month', 'week', 'day', 'list'] as CalendarView[]).map((v) => (
             <button
               key={v}
@@ -371,6 +379,21 @@ export function CalendarBoard({
               {v === 'month' ? 'Mes' : v === 'week' ? 'Semana' : v === 'day' ? 'Día' : 'Lista'}
             </button>
           ))}
+          {compact ? (
+            <button
+              type="button"
+              onClick={() => setRemindersOpen(true)}
+              className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-2.5 py-1.5 text-xs font-semibold text-emerald-800 hover:bg-emerald-100"
+            >
+              <MessageCircle className="h-3.5 w-3.5" />
+              Avisar
+              {reminderCount > 0 ? (
+                <span className="rounded-full bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                  {reminderCount}
+                </span>
+              ) : null}
+            </button>
+          ) : null}
         </div>
       </div>
 
@@ -425,6 +448,19 @@ export function CalendarBoard({
               </option>
             ))}
           </select>
+          <button
+            type="button"
+            onClick={() => setRemindersOpen(true)}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-emerald-200 bg-emerald-50 px-3 py-1.5 text-sm font-semibold text-emerald-800 hover:bg-emerald-100"
+          >
+            <MessageCircle className="h-4 w-4" />
+            Avisar turnos
+            {reminderCount > 0 ? (
+              <span className="rounded-full bg-emerald-700 px-1.5 py-0.5 text-[10px] font-bold text-white">
+                {reminderCount}
+              </span>
+            ) : null}
+          </button>
           <button
             type="button"
             onClick={() => openNew(cursor)}
@@ -690,6 +726,14 @@ export function CalendarBoard({
         busy={busy}
         onCancel={() => setReschedule(null)}
         onConfirm={() => void confirmReschedule()}
+      />
+
+      <DayRemindersDialog
+        open={remindersOpen}
+        onClose={() => setRemindersOpen(false)}
+        date={reminderDate}
+        dateLabel={reminderDateLabel}
+        rows={reminderRows}
       />
     </div>
   )
