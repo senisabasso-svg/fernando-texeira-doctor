@@ -401,3 +401,14 @@ model KnowledgeChunk {
   @@index([active, channel])
   @@index([sortOrder])
 }
+
+/// Buzón interno de mejoras / pedidos al desarrollo (staff).
+model DevelopmentRequest {
+  id         String   @id @default(cuid())
+  message    String
+  authorId   String?
+  authorName String
+  createdAt  DateTime @default(now())
+
+  @@index([createdAt])
+}

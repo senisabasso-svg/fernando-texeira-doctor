@@ -105,6 +105,11 @@ export const NAV_GROUPS: NavGroup[] = [
       { label: 'Configuración', href: '/configuracion', roles: ['ADMIN'] },
     ],
   },
+  {
+    label: 'Desarrollo',
+    visible: () => true,
+    items: [{ label: 'Solicitudes desarrollo', href: '/solicitudes-desarrollo' }],
+  },
 ]
 
 export function filterNavForRole(role: Role): NavGroup[] {
@@ -116,6 +121,7 @@ export function filterNavForRole(role: Role): NavGroup[] {
 
 export function pathAllowedForRole(pathname: string, role: Role): boolean {
   if (pathname === '/perfil' || pathname === '/') return true
+  if (pathname.startsWith('/solicitudes-desarrollo')) return true
 
   if (pathname.startsWith('/asistente')) {
     return canAccessClinical(role) && role !== 'LAB'
