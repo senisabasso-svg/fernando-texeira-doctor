@@ -18,6 +18,7 @@ import {
   type PatientSort,
 } from '@/lib/patients'
 import { getActiveDoctors } from '@/lib/patient-queries'
+import { digitsOnly } from '@/lib/phone'
 
 type Search = {
   q?: string
@@ -76,34 +77,52 @@ export default async function PacientesPage({
   let balances = await getPatientBalances(patients.map((p) => p.id))
   let lastAppointments = await getLastAppointmentDates(patients.map((p) => p.id))
 
-  if (sort === 'saldo' || sort === 'ultimoTurno') {
-    // Para ordenar por saldo / último turno con paginación correcta,
-    // cargamos ids ordenados vía agregación y luego la página.
-    const allIds = (
-      await prisma.patient.findMany({
-        where,
-        select: { id: true },
-      })
-    ).map((p) => p.id)
-
-    balances = await getPatientBalances(allIds)
-    lastAppointments = await getLastAppointmentDates(allIds)
-
-    const sortedIds = [...allIds].sort((a, b) => {
-      if (sort === 'saldo') {
-        const av = balances.get(a) ?? 0
-        const bv = balances.get(b) ?? 0
-        return dir === 'asc' ? av - bv : bv - av
-      }
-      const ad = lastAppointments.get(a)?.getTime() ?? 0
-      const bd = lastAppointments.get(b)?.getTime() ?? 0
-      return dir === 'asc' ? ad - bd : bd - ad
+  if (sort === 'saldo' || sort === 'ultimoTurno' || sort === 'cedula') {
+    // Orden global en memoria + página: saldo, última visita o CI numérica.
+    const allRows = await prisma.patient.findMany({
+      where,
+      select: { id: true, documentId: true },
     })
+    const allIds = allRows.map((p) => p.id)
+
+    if (sort === 'saldo' || sort === 'ultimoTurno') {
+      balances = await getPatientBalances(allIds)
+      lastAppointments = await getLastAppointmentDates(allIds)
+    }
+
+    const sortedIds = [...allRows]
+      .sort((a, b) => {
+        if (sort === 'saldo') {
+          const av = balances.get(a.id) ?? 0
+          const bv = balances.get(b.id) ?? 0
+          return dir === 'asc' ? av - bv : bv - av
+        }
+        if (sort === 'ultimoTurno') {
+          const ad = lastAppointments.get(a.id)?.getTime() ?? 0
+          const bd = lastAppointments.get(b.id)?.getTime() ?? 0
+          return dir === 'asc' ? ad - bd : bd - ad
+        }
+        const av = digitsOnly(a.documentId || '').padStart(8, '0')
+        const bv = digitsOnly(b.documentId || '').padStart(8, '0')
+        const emptyA = !a.documentId
+        const emptyB = !b.documentId
+        if (emptyA !== emptyB) return emptyA ? 1 : -1
+        return dir === 'asc' ? av.localeCompare(bv) : bv.localeCompare(av)
+      })
+      .map((p) => p.id)
 
     const pageIds = sortedIds.slice(
       (safePage - 1) * PATIENT_PAGE_SIZE,
       safePage * PATIENT_PAGE_SIZE,
     )
+
+    if (sort === 'saldo' || sort === 'ultimoTurno') {
+      balances = await getPatientBalances(pageIds)
+      lastAppointments = await getLastAppointmentDates(pageIds)
+    } else {
+      balances = await getPatientBalances(pageIds)
+      lastAppointments = await getLastAppointmentDates(pageIds)
+    }
 
     const map = new Map(
       (

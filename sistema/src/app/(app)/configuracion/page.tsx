@@ -1,3 +1,4 @@
+import Link from 'next/link'
 import { requireRole } from '@/lib/auth-guards'
 import { PageHeader } from '@/components/page-header'
 import { SettingsForm } from '@/components/settings-form'
@@ -35,9 +36,23 @@ export default async function ConfiguracionPage() {
           workStartTime: settings.workStartTime,
           workEndTime: settings.workEndTime,
           defaultSlotMinutes: settings.defaultSlotMinutes,
+          workHoursByDay: (settings.workHoursByDay as Record<
+            string,
+            { start: string; end: string }
+          > | null) ?? null,
         }}
       />
-      <PatientBulkImport doctors={doctors} />
+      <div className="mt-8">
+        <PatientBulkImport doctors={doctors} />
+      </div>
+      <p className="mt-6 text-sm text-slate-600">
+        <Link
+          href="/configuracion/duplicados"
+          className="font-medium text-teal-700 underline-offset-2 hover:underline"
+        >
+          Revisar posibles pacientes duplicados
+        </Link>
+      </p>
     </div>
   )
 }

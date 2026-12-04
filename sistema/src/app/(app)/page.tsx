@@ -137,7 +137,7 @@ export default async function HomePage({
               icon={<Users className="h-4 w-4 text-slate-500" />}
             />
           )}
-          {canAccessBilling(role) && (
+          {canAccessBilling(role) && monthPaid > 0 && (
             <StatCard
               href={`/pagos?desde=${monthStartLocal.toISOString().slice(0, 10)}&hasta=${monthEndLocal.toISOString().slice(0, 10)}`}
               label="Cobrado este mes"
@@ -145,7 +145,7 @@ export default async function HomePage({
               icon={<CircleDollarSign className="h-4 w-4 text-emerald-600" />}
             />
           )}
-          {canAccessBilling(role) && (
+          {canAccessBilling(role) && debtTotal > 0 && (
             <StatCard
               href="/deudores"
               label="Deuda pendiente"

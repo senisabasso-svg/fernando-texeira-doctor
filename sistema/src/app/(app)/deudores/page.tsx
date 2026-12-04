@@ -62,7 +62,44 @@ export default async function DeudoresPage() {
           description="No hay saldos pendientes en este momento."
         />
       ) : (
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm">
+        <ul className="space-y-3 md:hidden">
+          {rows.map((r) => {
+            const balance = toNumber(r.balance as string | number)
+            const days = r.lastPaymentAt
+              ? differenceInCalendarDays(new Date(), r.lastPaymentAt)
+              : null
+            return (
+              <li
+                key={r.patientId}
+                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
+              >
+                <Link
+                  href={`/pacientes/${r.patientId}`}
+                  className="font-semibold text-teal-800 hover:underline"
+                >
+                  {patientFullName(r)}
+                </Link>
+                <p className="mt-1 text-sm text-slate-600">{r.phone ?? 'Sin teléfono'}</p>
+                <div className="mt-3 flex items-end justify-between gap-3">
+                  <div>
+                    <p className="text-xs uppercase tracking-wide text-slate-500">Saldo</p>
+                    <MoneyDisplay value={balance} emphasize />
+                    <p className="mt-1 text-xs text-slate-500">
+                      Último pago: {formatDate(r.lastPaymentAt)}
+                      {days != null ? ` · ${days} d` : ''}
+                    </p>
+                  </div>
+                  <WhatsAppButton
+                    phone={r.phone}
+                    message={`Hola ${r.firstName}, te escribimos del consultorio. Tenés un saldo pendiente de $${balance.toFixed(2)}. ¿Podemos coordinar el pago?`}
+                  />
+                </div>
+              </li>
+            )
+          })}
+        </ul>
+
+        <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
           <div className="overflow-x-auto">
             <table className="min-w-full text-left text-sm">
               <thead className="bg-slate-50 text-xs uppercase text-slate-500">

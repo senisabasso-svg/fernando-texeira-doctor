@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { useRouter } from 'next/navigation'
 import type { DiscountType } from '@prisma/client'
 import { updateSettings } from '@/app/actions/settings'
+import { DEFAULT_WORK_HOURS_BY_DAY, type DayHours } from '@/lib/settings'
 
 const DAY_OPTIONS = [
   { value: 1, label: 'Lunes' },
@@ -27,6 +28,26 @@ type Settings = {
   workStartTime: string
   workEndTime: string
   defaultSlotMinutes: number
+  workHoursByDay?: Record<string, DayHours> | null
+}
+
+function buildHours(
+  workDays: number[],
+  initial?: Record<string, DayHours> | null,
+  fallbackStart = '10:00',
+  fallbackEnd = '19:00',
+): Record<string, DayHours> {
+  const out: Record<string, DayHours> = {}
+  for (const d of workDays) {
+    const key = String(d)
+    out[key] =
+      initial?.[key] ??
+      DEFAULT_WORK_HOURS_BY_DAY[key] ?? {
+        start: fallbackStart,
+        end: fallbackEnd,
+      }
+  }
+  return out
 }
 
 export function SettingsForm({ initial }: { initial: Settings }) {
@@ -43,17 +64,42 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     workStartTime: initial.workStartTime,
     workEndTime: initial.workEndTime,
     defaultSlotMinutes: initial.defaultSlotMinutes,
+    workHoursByDay: buildHours(
+      initial.workDays,
+      initial.workHoursByDay as Record<string, DayHours> | null,
+      initial.workStartTime,
+      initial.workEndTime,
+    ),
   })
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [ok, setOk] = useState<string | null>(null)
 
   function toggleDay(day: number) {
+    setForm((prev) => {
+      const workDays = prev.workDays.includes(day)
+        ? prev.workDays.filter((d) => d !== day)
+        : [...prev.workDays, day].sort((a, b) => a - b)
+      return {
+        ...prev,
+        workDays,
+        workHoursByDay: buildHours(workDays, prev.workHoursByDay, prev.workStartTime, prev.workEndTime),
+      }
+    })
+  }
+
+  function setDayHours(day: number, patch: Partial<DayHours>) {
+    const key = String(day)
     setForm((prev) => ({
       ...prev,
-      workDays: prev.workDays.includes(day)
-        ? prev.workDays.filter((d) => d !== day)
-        : [...prev.workDays, day].sort((a, b) => a - b),
+      workHoursByDay: {
+        ...prev.workHoursByDay,
+        [key]: {
+          start: prev.workHoursByDay[key]?.start ?? '10:00',
+          end: prev.workHoursByDay[key]?.end ?? '19:00',
+          ...patch,
+        },
+      },
     }))
   }
 
@@ -64,7 +110,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
     setOk(null)
     try {
       await updateSettings(form)
-      setOk('Configuración guardada.')
+      setOk('Configuración guardada. El agente y la agenda usan estos horarios por día.')
       router.refresh()
     } catch (err) {
       setError(err instanceof Error ? err.message : 'No se pudo guardar.')
@@ -143,24 +189,6 @@ export function SettingsForm({ initial }: { initial: Settings }) {
               <option value="PERCENTAGE">Porcentaje</option>
             </select>
           </Field>
-          <Field label="Inicio de atención">
-            <input
-              type="time"
-              required
-              value={form.workStartTime}
-              onChange={(e) => setForm({ ...form, workStartTime: e.target.value })}
-              className={inputClass}
-            />
-          </Field>
-          <Field label="Fin de atención">
-            <input
-              type="time"
-              required
-              value={form.workEndTime}
-              onChange={(e) => setForm({ ...form, workEndTime: e.target.value })}
-              className={inputClass}
-            />
-          </Field>
           <Field label="Duración de turno (min)">
             <input
               type="number"
@@ -175,6 +203,7 @@ export function SettingsForm({ initial }: { initial: Settings }) {
             />
           </Field>
         </div>
+
         <div>
           <p className="mb-2 text-sm font-medium">Días laborables</p>
           <div className="flex flex-wrap gap-2">
@@ -196,6 +225,41 @@ export function SettingsForm({ initial }: { initial: Settings }) {
                 {d.label}
               </label>
             ))}
+          </div>
+        </div>
+
+        <div className="mt-2">
+          <p className="mb-2 text-sm font-medium">Horario por día</p>
+          <p className="mb-3 text-xs text-slate-500">
+            Fuente de verdad para el agente y la disponibilidad. Ejemplo Texeira: L/V 10–16, M–J 14–19.
+          </p>
+          <div className="space-y-2">
+            {form.workDays.map((day) => {
+              const meta = DAY_OPTIONS.find((d) => d.value === day)
+              const hours = form.workHoursByDay[String(day)] ?? { start: '10:00', end: '19:00' }
+              return (
+                <div
+                  key={day}
+                  className="grid grid-cols-[7rem_1fr_1fr] items-center gap-2 rounded-xl border border-slate-200 px-3 py-2"
+                >
+                  <span className="text-sm font-medium text-slate-800">{meta?.label ?? day}</span>
+                  <input
+                    type="time"
+                    required
+                    value={hours.start}
+                    onChange={(e) => setDayHours(day, { start: e.target.value })}
+                    className={inputClass}
+                  />
+                  <input
+                    type="time"
+                    required
+                    value={hours.end}
+                    onChange={(e) => setDayHours(day, { end: e.target.value })}
+                    className={inputClass}
+                  />
+                </div>
+              )
+            })}
           </div>
         </div>
       </section>

@@ -4,10 +4,19 @@ import { revalidatePath } from 'next/cache'
 import { z } from 'zod'
 import { prisma } from '@/lib/prisma'
 import { requirePathAccess, requireSession } from '@/lib/auth-guards'
+import { normalizeUyPhone } from '@/lib/phone'
+import { assertValidUyDocument, normalizeUyDocument } from '@/lib/uy-document'
+
+const PLACEHOLDER_LAST = new Set(['—', '-', 'n/a', 'na', 'sin apellido', 'apellido'])
 
 const patientSchema = z.object({
   firstName: z.string().trim().min(1, 'El nombre es obligatorio.').max(80),
-  lastName: z.string().trim().min(1, 'El apellido es obligatorio.').max(80),
+  lastName: z
+    .string()
+    .trim()
+    .min(1, 'El apellido es obligatorio.')
+    .max(80)
+    .refine((v) => !PLACEHOLDER_LAST.has(v.toLowerCase()), 'El apellido es obligatorio.'),
   documentId: z.string().trim().max(40).optional().or(z.literal('')),
   birthDate: z.string().optional().or(z.literal('')),
   phone: z.string().trim().max(40).optional().or(z.literal('')),
@@ -76,7 +85,8 @@ async function assertUniqueDocument(documentId: string | null, excludeId?: numbe
 export async function createPatient(input: z.infer<typeof patientSchema>) {
   const session = await requirePathAccess('/pacientes/nuevo')
   const data = patientSchema.parse(input)
-  const documentId = emptyToNull(data.documentId)
+  const documentId = normalizeUyDocument(data.documentId)
+  assertValidUyDocument(documentId)
 
   await assertDoctor(data.doctorId)
   await assertUniqueDocument(documentId)
@@ -87,7 +97,7 @@ export async function createPatient(input: z.infer<typeof patientSchema>) {
       lastName: data.lastName,
       documentId,
       birthDate: parseBirthDate(data.birthDate),
-      phone: emptyToNull(data.phone),
+      phone: normalizeUyPhone(data.phone) ?? emptyToNull(data.phone),
       phoneLandline: emptyToNull(data.phoneLandline),
       email: emptyToNull(data.email),
       address: emptyToNull(data.address),
@@ -122,7 +132,8 @@ export async function updatePatient(
 ) {
   const session = await requirePathAccess(`/pacientes/${id}`)
   const data = patientSchema.parse(input)
-  const documentId = emptyToNull(data.documentId)
+  const documentId = normalizeUyDocument(data.documentId)
+  assertValidUyDocument(documentId)
 
   const existing = await prisma.patient.findFirst({
     where: { id, deletedAt: null },
@@ -140,7 +151,7 @@ export async function updatePatient(
       lastName: data.lastName,
       documentId,
       birthDate: parseBirthDate(data.birthDate),
-      phone: emptyToNull(data.phone),
+      phone: normalizeUyPhone(data.phone) ?? emptyToNull(data.phone),
       phoneLandline: emptyToNull(data.phoneLandline),
       email: emptyToNull(data.email),
       address: emptyToNull(data.address),

@@ -146,6 +146,8 @@ export function PatientForm({ mode, doctors, initial }: Props) {
             <Field label="Cédula" htmlFor="documentId">
               <input
                 id="documentId"
+                inputMode="numeric"
+                placeholder="Sin puntos ni guiones"
                 value={documentId}
                 onChange={(e) => setDocumentId(e.target.value)}
                 className={inputClass}
