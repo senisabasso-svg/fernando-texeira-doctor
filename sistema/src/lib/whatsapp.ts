@@ -309,7 +309,7 @@ async function loadWhatsAppHistory(sessionId: string) {
       NOT: { answer: { startsWith: '[error]' } },
     },
     orderBy: { createdAt: 'desc' },
-    take: 8,
+    take: 12,
     select: { question: true, answer: true },
   })
 

@@ -141,11 +141,11 @@ async function callModel(input: {
         parts: [{ text: systemPromptForChannel(input.channel) }],
       }
     }
-    // WhatsApp: forzar respuestas cortas (salvo STT sin system)
+    // WhatsApp: breve pero con margen para tool-calling + respuesta útil
     if (input.channel === 'whatsapp' && !input.skipSystemInstruction) {
       body.generationConfig = {
-        maxOutputTokens: 80,
-        temperature: 0.4,
+        maxOutputTokens: 280,
+        temperature: 0.35,
       }
     }
     if (input.tools?.length) {
