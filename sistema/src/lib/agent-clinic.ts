@@ -672,6 +672,7 @@ export async function bookAppointment(input: {
   if (startsAt.getTime() < Date.now() - 60_000) {
     return {
       ok: false as const,
+      code: 'PAST' as const,
       error: 'No se puede agendar en un horario que ya pasó. Pedí un hueco futuro con list_available_slots.',
     }
   }
