@@ -62,91 +62,93 @@ export default async function DeudoresPage() {
           description="No hay saldos pendientes en este momento."
         />
       ) : (
-        <ul className="space-y-3 md:hidden">
-          {rows.map((r) => {
-            const balance = toNumber(r.balance as string | number)
-            const days = r.lastPaymentAt
-              ? differenceInCalendarDays(new Date(), r.lastPaymentAt)
-              : null
-            return (
-              <li
-                key={r.patientId}
-                className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
-              >
-                <Link
-                  href={`/pacientes/${r.patientId}`}
-                  className="font-semibold text-teal-800 hover:underline"
+        <>
+          <ul className="space-y-3 md:hidden">
+            {rows.map((r) => {
+              const balance = toNumber(r.balance as string | number)
+              const days = r.lastPaymentAt
+                ? differenceInCalendarDays(new Date(), r.lastPaymentAt)
+                : null
+              return (
+                <li
+                  key={r.patientId}
+                  className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm"
                 >
-                  {patientFullName(r)}
-                </Link>
-                <p className="mt-1 text-sm text-slate-600">{r.phone ?? 'Sin teléfono'}</p>
-                <div className="mt-3 flex items-end justify-between gap-3">
-                  <div>
-                    <p className="text-xs uppercase tracking-wide text-slate-500">Saldo</p>
-                    <MoneyDisplay value={balance} emphasize />
-                    <p className="mt-1 text-xs text-slate-500">
-                      Último pago: {formatDate(r.lastPaymentAt)}
-                      {days != null ? ` · ${days} d` : ''}
-                    </p>
+                  <Link
+                    href={`/pacientes/${r.patientId}`}
+                    className="font-semibold text-teal-800 hover:underline"
+                  >
+                    {patientFullName(r)}
+                  </Link>
+                  <p className="mt-1 text-sm text-slate-600">{r.phone ?? 'Sin teléfono'}</p>
+                  <div className="mt-3 flex items-end justify-between gap-3">
+                    <div>
+                      <p className="text-xs uppercase tracking-wide text-slate-500">Saldo</p>
+                      <MoneyDisplay value={balance} emphasize />
+                      <p className="mt-1 text-xs text-slate-500">
+                        Último pago: {formatDate(r.lastPaymentAt)}
+                        {days != null ? ` · ${days} d` : ''}
+                      </p>
+                    </div>
+                    <WhatsAppButton
+                      phone={r.phone}
+                      message={`Hola ${r.firstName}, te escribimos del consultorio. Tenés un saldo pendiente de $${balance.toFixed(2)}. ¿Podemos coordinar el pago?`}
+                    />
                   </div>
-                  <WhatsAppButton
-                    phone={r.phone}
-                    message={`Hola ${r.firstName}, te escribimos del consultorio. Tenés un saldo pendiente de $${balance.toFixed(2)}. ¿Podemos coordinar el pago?`}
-                  />
-                </div>
-              </li>
-            )
-          })}
-        </ul>
+                </li>
+              )
+            })}
+          </ul>
 
-        <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
-          <div className="overflow-x-auto">
-            <table className="min-w-full text-left text-sm">
-              <thead className="bg-slate-50 text-xs uppercase text-slate-500">
-                <tr>
-                  <th className="px-4 py-3">Paciente</th>
-                  <th className="px-4 py-3">Teléfono</th>
-                  <th className="px-4 py-3">Saldo</th>
-                  <th className="px-4 py-3">Último pago</th>
-                  <th className="px-4 py-3">Días</th>
-                  <th className="px-4 py-3">Acciones</th>
-                </tr>
-              </thead>
-              <tbody>
-                {rows.map((r) => {
-                  const balance = toNumber(r.balance as string | number)
-                  const days = r.lastPaymentAt
-                    ? differenceInCalendarDays(new Date(), r.lastPaymentAt)
-                    : null
-                  return (
-                    <tr key={r.patientId} className="border-t border-slate-100">
-                      <td className="px-4 py-3">
-                        <Link
-                          href={`/pacientes/${r.patientId}`}
-                          className="font-medium text-teal-800 hover:underline"
-                        >
-                          {patientFullName(r)}
-                        </Link>
-                      </td>
-                      <td className="px-4 py-3">{r.phone ?? '—'}</td>
-                      <td className="px-4 py-3">
-                        <MoneyDisplay value={balance} emphasize />
-                      </td>
-                      <td className="px-4 py-3">{formatDate(r.lastPaymentAt)}</td>
-                      <td className="px-4 py-3">{days ?? '—'}</td>
-                      <td className="px-4 py-3">
-                        <WhatsAppButton
-                          phone={r.phone}
-                          message={`Hola ${r.firstName}, te escribimos del consultorio. Tenés un saldo pendiente de $${balance.toFixed(2)}. ¿Podemos coordinar el pago?`}
-                        />
-                      </td>
-                    </tr>
-                  )
-                })}
-              </tbody>
-            </table>
+          <div className="hidden overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm md:block">
+            <div className="overflow-x-auto">
+              <table className="min-w-full text-left text-sm">
+                <thead className="bg-slate-50 text-xs uppercase text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Paciente</th>
+                    <th className="px-4 py-3">Teléfono</th>
+                    <th className="px-4 py-3">Saldo</th>
+                    <th className="px-4 py-3">Último pago</th>
+                    <th className="px-4 py-3">Días</th>
+                    <th className="px-4 py-3">Acciones</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {rows.map((r) => {
+                    const balance = toNumber(r.balance as string | number)
+                    const days = r.lastPaymentAt
+                      ? differenceInCalendarDays(new Date(), r.lastPaymentAt)
+                      : null
+                    return (
+                      <tr key={r.patientId} className="border-t border-slate-100">
+                        <td className="px-4 py-3">
+                          <Link
+                            href={`/pacientes/${r.patientId}`}
+                            className="font-medium text-teal-800 hover:underline"
+                          >
+                            {patientFullName(r)}
+                          </Link>
+                        </td>
+                        <td className="px-4 py-3">{r.phone ?? '—'}</td>
+                        <td className="px-4 py-3">
+                          <MoneyDisplay value={balance} emphasize />
+                        </td>
+                        <td className="px-4 py-3">{formatDate(r.lastPaymentAt)}</td>
+                        <td className="px-4 py-3">{days ?? '—'}</td>
+                        <td className="px-4 py-3">
+                          <WhatsAppButton
+                            phone={r.phone}
+                            message={`Hola ${r.firstName}, te escribimos del consultorio. Tenés un saldo pendiente de $${balance.toFixed(2)}. ¿Podemos coordinar el pago?`}
+                          />
+                        </td>
+                      </tr>
+                    )
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
+        </>
       )}
     </div>
   )
