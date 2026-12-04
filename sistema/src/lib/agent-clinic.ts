@@ -465,7 +465,8 @@ export function userConfirmsReschedule(text: string): boolean {
 /** Confirmación explícita de SUMAR otro turno (quedar con ambos). */
 export function userConfirmsAdditional(text: string): boolean {
   const t = normalizeUserMsg(text)
-  return /\b(ambos|los dos|los 2|sum(a|ar|ame)|agreg(a|ar|ame)|quiero (los )?dos|otro turno mas|ademas)\b/.test(
+  // Incluye sumalo/sumarlo: sum(a|ar|ame) NO matcheaba "sumalo" (word-boundary tras "a").
+  return /\b(ambos|los dos|los 2|suma(?:rlo|rme|r|me|lo|mos|le)?|agrega(?:rme|r|me|lo)?|quiero (los )?dos|otro turno mas|ademas)\b/.test(
     t,
   )
 }
