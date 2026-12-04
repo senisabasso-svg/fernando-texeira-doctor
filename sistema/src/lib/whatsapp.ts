@@ -1,5 +1,5 @@
 import { prisma } from '@/lib/prisma'
-import { generateClinicReply } from '@/lib/gemini'
+import { generateClinicReply, transcribeAudio } from '@/lib/gemini'
 import { saveWhatsAppPatientMedia } from '@/lib/patient-media'
 import { siteEnv } from '@/lib/site-env'
 import {
@@ -157,18 +157,23 @@ async function dispatchInboundMessage(input: {
         // Gemini espera mime limpio (sin "; codecs=opus")
         normalizeMime: normalizeAudioMime,
       })
+      console.log(
+        `[whatsapp] audio downloaded bytes≈${Math.round((audio.base64.length * 3) / 4)} mime=${audio.mimeType}`,
+      )
+      // 1) STT aparte  2) el agente de turnos trabaja solo con el texto
+      const transcript = await transcribeAudio(audio)
+      console.log(`[whatsapp] audio transcript from=${from}: ${transcript.slice(0, 120)}`)
       await handleInbound({
         from,
         sessionId,
         phoneNumberId,
-        userText: 'Te mando un audio',
-        logQuestion: '[audio]',
-        audio,
+        userText: transcript,
+        logQuestion: `[audio] ${transcript}`,
       })
     } catch (err) {
       console.error('[whatsapp] audio download/process failed', err)
       const reply =
-        'No pude escuchar bien ese audio. ¿Podés mandarlo de nuevo o escribirme el mensaje en texto?'
+        'No pude escuchar bien ese audio. ¿Podés mandarlo de nuevo un poco más claro o escribirme el mensaje en texto?'
       await prisma.chatLog.create({
         data: {
           question: '[audio]',

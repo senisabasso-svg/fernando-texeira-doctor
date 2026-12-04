@@ -41,8 +41,18 @@ const VISION_MODELS = [
   'gemini-3.5-flash-lite',
 ] as const
 
+/** Modelos con buen soporte de audio (nota de voz WhatsApp → texto). */
+const AUDIO_MODELS = [
+  'gemini-flash-latest',
+  'gemini-3.5-flash',
+  'gemini-3.8-flash',
+  'gemini-2.5-flash',
+  'gemini-2.0-flash',
+] as const
+
 const REQUEST_TIMEOUT_MS = 28_000
 const VISION_TIMEOUT_MS = 35_000
+const AUDIO_TIMEOUT_MS = 40_000
 const RETRIES_PER_MODEL = 2
 const MAX_TOOL_ROUNDS = 6
 
@@ -114,6 +124,7 @@ async function callModel(input: {
   channel: 'web' | 'whatsapp' | 'admin'
   timeoutMs: number
   tools?: ReturnType<typeof getToolDeclarations>
+  skipSystemInstruction?: boolean
 }): Promise<
   | { ok: true; text: string; functionCalls: Array<{ name: string; args: Record<string, unknown> }>; rawParts: Array<Record<string, unknown>> }
   | { ok: false; status: number; message: string }
@@ -123,10 +134,12 @@ async function callModel(input: {
 
   try {
     const body: Record<string, unknown> = {
-      system_instruction: {
-        parts: [{ text: systemPromptForChannel(input.channel) }],
-      },
       contents: input.contents,
+    }
+    if (!input.skipSystemInstruction) {
+      body.system_instruction = {
+        parts: [{ text: systemPromptForChannel(input.channel) }],
+      }
     }
     if (input.tools?.length) {
       body.tools = [{ function_declarations: input.tools }]
@@ -172,6 +185,66 @@ async function callModel(input: {
   } finally {
     clearTimeout(timer)
   }
+}
+
+/**
+ * Transcribe una nota de voz (p. ej. WhatsApp ogg/opus) a texto español.
+ * Se hace en un paso aparte: el agente de turnos trabaja mejor con texto.
+ */
+export async function transcribeAudio(audio: AudioInput): Promise<string> {
+  getApiKey()
+  const contents: GeminiContent[] = [
+    {
+      role: 'user',
+      parts: [
+        {
+          inline_data: {
+            mime_type: audio.mimeType,
+            data: audio.base64,
+          },
+        },
+        {
+          text: [
+            'Transcribí este audio de WhatsApp al español rioplatense.',
+            'Devolvé SOLO la transcripción literal del habla, sin comillas ni comentarios.',
+            'Si no se entiende nada, devolvé exactamente: [inaudible]',
+          ].join(' '),
+        },
+      ],
+    },
+  ]
+
+  for (const model of AUDIO_MODELS) {
+    for (let attempt = 0; attempt < RETRIES_PER_MODEL; attempt++) {
+      const result = await callModel({
+        model,
+        contents,
+        channel: 'whatsapp',
+        timeoutMs: AUDIO_TIMEOUT_MS,
+        // Sin tools ni system clinic: solo STT
+        skipSystemInstruction: true,
+      })
+      if (!result.ok) {
+        const retryable =
+          isBusy(result.status, result.message) || result.status === 404 || result.status === 0
+        console.warn(
+          `[gemini] transcribe fail model=${model} attempt=${attempt} status=${result.status} ${result.message}`,
+        )
+        if (retryable && attempt < RETRIES_PER_MODEL - 1) {
+          await sleep(400 * (attempt + 1))
+          continue
+        }
+        break
+      }
+      const text = result.text.trim()
+      if (!text || /^\[inaudible\]$/i.test(text)) {
+        throw new Error('No se entendió el audio')
+      }
+      console.log(`[gemini] transcribe ok model=${model} chars=${text.length}`)
+      return text
+    }
+  }
+  throw new Error(DEV_ERROR)
 }
 
 export async function generateClinicReply(input: {
