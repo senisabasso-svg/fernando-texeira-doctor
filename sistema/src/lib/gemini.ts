@@ -141,6 +141,13 @@ async function callModel(input: {
         parts: [{ text: systemPromptForChannel(input.channel) }],
       }
     }
+    // WhatsApp: forzar respuestas cortas (salvo STT sin system)
+    if (input.channel === 'whatsapp' && !input.skipSystemInstruction) {
+      body.generationConfig = {
+        maxOutputTokens: 80,
+        temperature: 0.4,
+      }
+    }
     if (input.tools?.length) {
       body.tools = [{ function_declarations: input.tools }]
       body.tool_config = { function_calling_config: { mode: 'AUTO' } }
@@ -306,7 +313,9 @@ export async function generateClinicReply(input: {
 
   const textPrompt = [
     metaLines.length ? metaLines.join('\n') + '\n' : '',
-    buildUserPromptWithContext(userFacingText, retrieved),
+    buildUserPromptWithContext(userFacingText, retrieved, {
+      ultraBrief: channel === 'whatsapp',
+    }),
   ]
     .filter(Boolean)
     .join('\n')

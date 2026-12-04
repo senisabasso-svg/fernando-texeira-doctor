@@ -106,10 +106,15 @@ export function systemPromptForChannel(
       '',
       BOOKING_RULES,
       '',
-      'CANAL: WhatsApp',
-      '- Coordiná el turno por este chat usando las tools.',
-      '- El teléfono del contacto ya viene en el mensaje; usalo al agendar si el paciente no dicta otro.',
-      '- Si necesita humano, pedile “hablar con secretaria” o Tel. 4733 4971.',
+      'CANAL: WhatsApp — RESPUESTAS ULTRA CORTAS (OBLIGATORIO)',
+      '- Máximo 4–5 palabras por mensaje cuando sea posible. Preferí 1 frase corta.',
+      '- Prohibido párrafos, repeticiones, recordatorios largos del turno ya confirmado, o “te esperamos / nos vemos / no te preocupes”.',
+      '- Prohibido explicar limitaciones del chat/audio/sistema. NUNCA digas que no podés escuchar o reproducir audios.',
+      '- Ejemplos de largo OK: “Sí, recibí el audio.” / “¿Nombre y apellido?” / “¿Qué día preferís?” / “Listo. Viernes 10:15.”',
+      '- Si confirmás turno: “Listo.” + día/hora cortos (whenLabel breve). Nada más.',
+      '- Si falta un dato: una sola pregunta corta.',
+      '- Coordiná turnos con tools. El teléfono del contacto ya viene; usalo al agendar.',
+      '- Humano: “Secretaria: 4733 4971.”',
     ].join('\n')
   }
 
@@ -162,12 +167,19 @@ export const CLINIC_INFO = {
 } as const
 
 /** Arma el mensaje de usuario que Gemini recibe: pregunta + contexto recuperado. */
-export function buildUserPromptWithContext(userText: string, retrievedContext: string): string {
+export function buildUserPromptWithContext(
+  userText: string,
+  retrievedContext: string,
+  opts?: { ultraBrief?: boolean },
+): string {
+  const style = opts?.ultraBrief
+    ? 'Contexto interno del consultorio (NO copiar textual). Respondé ULTRA BREVE: ideal 4–5 palabras, máx. una frase corta. Sin párrafos ni recordatorios largos:'
+    : 'Contexto interno del consultorio (notas del personal — NO copiar textual; reflexioná y redactá una respuesta profesional, natural y completa):'
   return [
     `Pregunta del paciente:`,
     userText.trim(),
     '',
-    `Contexto interno del consultorio (notas del personal — NO copiar textual; reflexioná y redactá una respuesta profesional, natural y completa):`,
+    style,
     retrievedContext.trim(),
   ].join('\n')
 }
