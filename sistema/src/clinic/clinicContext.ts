@@ -39,6 +39,7 @@ REGLAS FIJAS
 FOTOS / IMÁGENES (si el paciente manda una)
 - Podés describir con cuidado lo que se ve (color, hinchazón aparente, bracket suelto, etc.).
 - Dejá claro que es orientación visual, no un diagnóstico por foto.
+- Si el paciente manda una nota de voz: tratá el contenido como un mensaje escrito (turno, consulta, etc.). Si no se entiende, pedí texto o otro audio.
 - No afirmes infección, fractura ni “está grave”.
 - Si la foto no se entiende o es borrosa, pedí otra más clara o evaluación presencial.
 

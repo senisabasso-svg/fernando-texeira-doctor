@@ -19,6 +19,12 @@ export type ImageInput = {
   base64: string
 }
 
+/** Audio (p. ej. nota de voz WhatsApp) — mismo formato inline que imagen. */
+export type AudioInput = {
+  mimeType: string
+  base64: string
+}
+
 const TEXT_MODELS = [
   'gemini-flash-lite-latest',
   'gemini-3.5-flash-lite',
@@ -173,12 +179,14 @@ export async function generateClinicReply(input: {
   userText: string
   channel?: 'web' | 'whatsapp' | 'admin'
   image?: ImageInput
+  audio?: AudioInput
   contactPhone?: string | null
   toolMode?: AgentToolMode
 }): Promise<string> {
   const channel = input.channel ?? 'web'
   const toolMode: AgentToolMode = input.toolMode ?? (channel === 'admin' ? 'admin' : 'public')
   const tools = getToolDeclarations(toolMode)
+  const hasMedia = Boolean(input.image || input.audio)
 
   const contents: GeminiContent[] = input.history
     .filter((m) => m.text.trim())
@@ -187,7 +195,11 @@ export async function generateClinicReply(input: {
       parts: [{ text: m.text }],
     }))
 
-  const queryForKnowledge = input.userText.trim() || 'foto odontológica enviada por el paciente'
+  const queryForKnowledge =
+    input.userText.trim() ||
+    (input.audio
+      ? 'nota de voz del paciente por WhatsApp'
+      : 'foto odontológica enviada por el paciente')
   const retrieved =
     channel === 'admin'
       ? 'Modo asistente interno del consultorio. Usá las herramientas para consultar datos reales.'
@@ -202,18 +214,26 @@ export async function generateClinicReply(input: {
     channel === 'admin' ? 'Sos el asistente interno del staff. Respondé con datos reales vía tools.' : null,
   ].filter(Boolean)
 
+  let userFacingText = input.userText
+  if (input.image) {
+    userFacingText = [
+      input.userText.trim() || '(El paciente envió una foto sin texto)',
+      '',
+      'Hay una imagen adjunta. Observala y respondé según las reglas de fotos del consultorio.',
+    ].join('\n')
+  } else if (input.audio) {
+    userFacingText = [
+      input.userText.trim() || '(El paciente envió una nota de voz)',
+      '',
+      'Hay un audio adjunto. Escuchalo / transcribilo y respondé como si hubiera escrito ese mensaje.',
+      'Si no se entiende bien, pedí que lo repita por texto o con otro audio más claro.',
+      'Si pide turno, confirmá datos (nombre, fecha, hora, motivo) antes de agendar.',
+    ].join('\n')
+  }
+
   const textPrompt = [
     metaLines.length ? metaLines.join('\n') + '\n' : '',
-    buildUserPromptWithContext(
-      input.image
-        ? [
-            input.userText.trim() || '(El paciente envió una foto sin texto)',
-            '',
-            'Hay una imagen adjunta. Observala y respondé según las reglas de fotos del consultorio.',
-          ].join('\n')
-        : input.userText,
-      retrieved,
-    ),
+    buildUserPromptWithContext(userFacingText, retrieved),
   ]
     .filter(Boolean)
     .join('\n')
@@ -227,6 +247,14 @@ export async function generateClinicReply(input: {
       },
     })
   }
+  if (input.audio) {
+    userParts.push({
+      inline_data: {
+        mime_type: input.audio.mimeType,
+        data: input.audio.base64,
+      },
+    })
+  }
   userParts.push({ text: textPrompt })
 
   contents.push({
@@ -234,8 +262,8 @@ export async function generateClinicReply(input: {
     parts: userParts,
   })
 
-  const models = input.image ? VISION_MODELS : TEXT_MODELS
-  const timeoutMs = input.image ? VISION_TIMEOUT_MS : REQUEST_TIMEOUT_MS
+  const models = hasMedia ? VISION_MODELS : TEXT_MODELS
+  const timeoutMs = hasMedia ? VISION_TIMEOUT_MS : REQUEST_TIMEOUT_MS
   let hadSideEffect = false
 
   for (const model of models) {

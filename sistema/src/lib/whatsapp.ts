@@ -11,6 +11,7 @@ import {
 } from '@/lib/whatsapp-inbound'
 
 const MAX_IMAGE_BYTES = 4 * 1024 * 1024
+const MAX_AUDIO_BYTES = 8 * 1024 * 1024
 
 type WaTextMessage = {
   from: string
@@ -23,6 +24,12 @@ type WaTextMessage = {
     mime_type?: string
     caption?: string
     sha256?: string
+  }
+  audio?: {
+    id: string
+    mime_type?: string
+    sha256?: string
+    voice?: boolean
   }
 }
 
@@ -98,7 +105,11 @@ async function dispatchInboundMessage(input: {
     const caption = msg.image.caption?.trim() || ''
     console.log(`[whatsapp] inbound image from=${from} caption=${caption.slice(0, 80)}`)
     try {
-      const image = await downloadWhatsAppImage(msg.image.id)
+      const image = await downloadWhatsAppMedia(msg.image.id, {
+        maxBytes: MAX_IMAGE_BYTES,
+        fallbackMime: 'image/jpeg',
+        label: 'Imagen',
+      })
       try {
         await saveWhatsAppPatientMedia({
           fromPhone: from,
@@ -136,12 +147,48 @@ async function dispatchInboundMessage(input: {
     return
   }
 
+  if (msg.type === 'audio' && msg.audio?.id) {
+    console.log(`[whatsapp] inbound audio from=${from} voice=${Boolean(msg.audio.voice)}`)
+    try {
+      const audio = await downloadWhatsAppMedia(msg.audio.id, {
+        maxBytes: MAX_AUDIO_BYTES,
+        fallbackMime: 'audio/ogg',
+        label: 'Audio',
+        // Gemini espera mime limpio (sin "; codecs=opus")
+        normalizeMime: normalizeAudioMime,
+      })
+      await handleInbound({
+        from,
+        sessionId,
+        phoneNumberId,
+        userText: 'Te mando un audio',
+        logQuestion: '[audio]',
+        audio,
+      })
+    } catch (err) {
+      console.error('[whatsapp] audio download/process failed', err)
+      const reply =
+        'No pude escuchar bien ese audio. ¿Podés mandarlo de nuevo o escribirme el mensaje en texto?'
+      await prisma.chatLog.create({
+        data: {
+          question: '[audio]',
+          answer: `[error] ${reply}`,
+          sessionId,
+        },
+      })
+      if (siteEnv.whatsappToken && phoneNumberId) {
+        await sendWhatsAppText({ phoneNumberId, to: from, body: reply })
+      }
+    }
+    return
+  }
+
   console.log(`[whatsapp] skip unsupported type=${msg.type}`)
   if (siteEnv.whatsappToken && phoneNumberId && from) {
     await sendWhatsAppText({
       phoneNumberId,
       to: from,
-      body: 'Por ahora puedo leer textos y fotos. Mandame un mensaje o una imagen y te ayudo.',
+      body: 'Puedo leer textos, fotos y audios. Mandame un mensaje, una imagen o una nota de voz y te ayudo.',
     })
   }
 }
@@ -153,6 +200,7 @@ async function handleInbound(input: {
   userText: string
   logQuestion: string
   image?: { mimeType: string; base64: string }
+  audio?: { mimeType: string; base64: string }
 }) {
   console.log(`[whatsapp] inbound from=${input.from} text=${input.userText.slice(0, 80)}`)
   const history = await loadWhatsAppHistory(input.sessionId)
@@ -165,6 +213,7 @@ async function handleInbound(input: {
       userText: input.userText,
       channel: 'whatsapp',
       image: input.image,
+      audio: input.audio,
       contactPhone: input.from,
       toolMode: 'public',
     })
@@ -198,8 +247,26 @@ async function handleInbound(input: {
   }
 }
 
-async function downloadWhatsAppImage(mediaId: string): Promise<{ mimeType: string; base64: string }> {
-  if (!siteEnv.whatsappToken) throw new Error('Falta WHATSAPP_TOKEN para bajar la imagen')
+function normalizeAudioMime(raw: string): string {
+  const base = raw.split(';')[0]!.trim().toLowerCase()
+  if (base === 'audio/opus' || base === 'audio/ogg' || base.startsWith('audio/')) {
+    // WhatsApp voice notes suelen ser ogg/opus
+    if (base === 'audio/opus') return 'audio/ogg'
+    return base
+  }
+  return 'audio/ogg'
+}
+
+async function downloadWhatsAppMedia(
+  mediaId: string,
+  opts: {
+    maxBytes: number
+    fallbackMime: string
+    label: string
+    normalizeMime?: (mime: string) => string
+  },
+): Promise<{ mimeType: string; base64: string }> {
+  if (!siteEnv.whatsappToken) throw new Error(`Falta WHATSAPP_TOKEN para bajar ${opts.label.toLowerCase()}`)
 
   const metaRes = await fetch(`${siteEnv.whatsappApiBase.replace(/\/$/, '')}/${mediaId}`, {
     headers: { Authorization: `Bearer ${siteEnv.whatsappToken}` },
@@ -210,8 +277,8 @@ async function downloadWhatsAppImage(mediaId: string): Promise<{ mimeType: strin
 
   const meta = (await metaRes.json()) as { url?: string; mime_type?: string; file_size?: number }
   if (!meta.url) throw new Error('Meta no devolvió URL de media')
-  if (meta.file_size && meta.file_size > MAX_IMAGE_BYTES) {
-    throw new Error('Imagen demasiado grande')
+  if (meta.file_size && meta.file_size > opts.maxBytes) {
+    throw new Error(`${opts.label} demasiado grande`)
   }
 
   const binRes = await fetch(meta.url, {
@@ -220,11 +287,12 @@ async function downloadWhatsAppImage(mediaId: string): Promise<{ mimeType: strin
   if (!binRes.ok) throw new Error(`media download ${binRes.status}`)
 
   const buf = Buffer.from(await binRes.arrayBuffer())
-  if (buf.byteLength > MAX_IMAGE_BYTES) throw new Error('Imagen demasiado grande')
+  if (buf.byteLength > opts.maxBytes) throw new Error(`${opts.label} demasiado grande`)
 
-  const mimeType = meta.mime_type || binRes.headers.get('content-type') || 'image/jpeg'
+  const rawMime = meta.mime_type || binRes.headers.get('content-type') || opts.fallbackMime
+  const mimeType = (opts.normalizeMime ?? ((m: string) => m.split(';')[0]!.trim()))(rawMime)
   return {
-    mimeType: mimeType.split(';')[0]!.trim(),
+    mimeType,
     base64: buf.toString('base64'),
   }
 }
