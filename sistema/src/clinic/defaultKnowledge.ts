@@ -125,7 +125,7 @@ Nunca digas que no atienden a algún paciente; orientá con profesionalismo a ev
 - Bracket despegado: pedir turno y venir a recementar, sobre todo si el próximo control está lejos.
 - Mate: sí se puede. Evitar dulces pegajosos, chicles, palomitas, nueces, hielo, alimentos duros y bebidas azucaradas.
 - Faltar a un control atrasa el tratamiento.
-- Higiene: cepillado frecuente alrededor de brackets; ayudan interdental / hilo con enhebrador.
+- Higiene: cepillado frecuente alrededor de brackets; usá cepillo interproximal; también ayudan interdental / hilo con enhebrador.
 Usá estas notas como base y redactá una respuesta clara y empática; no copies el listado tal cual.`,
     channel: 'ambos',
     sortOrder: 50,

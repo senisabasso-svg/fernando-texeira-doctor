@@ -43,24 +43,41 @@ export async function ensureSiteSeed() {
   }
 
   let knowledgeCreated = 0
+  let knowledgePatched = 0
   for (const item of DEFAULT_KNOWLEDGE) {
     const found = await prisma.knowledgeChunk.findUnique({ where: { slug: item.slug } })
-    if (found) continue
-    await prisma.knowledgeChunk.create({
-      data: {
-        slug: item.slug,
-        topic: item.topic,
-        keywords: [...item.keywords],
-        context: item.context,
-        channel: item.channel,
-        sortOrder: item.sortOrder,
-        active: true,
-      },
-    })
-    knowledgeCreated += 1
+    if (!found) {
+      await prisma.knowledgeChunk.create({
+        data: {
+          slug: item.slug,
+          topic: item.topic,
+          keywords: [...item.keywords],
+          context: item.context,
+          channel: item.channel,
+          sortOrder: item.sortOrder,
+          active: true,
+        },
+      })
+      knowledgeCreated += 1
+      continue
+    }
+    // Patch conocido: higiene ortodoncia sin cepillo interproximal (pedido staff).
+    if (
+      item.slug === 'ortodoncia' &&
+      found.context.includes('brackets') &&
+      !found.context.includes('interproximal')
+    ) {
+      await prisma.knowledgeChunk.update({
+        where: { slug: item.slug },
+        data: { context: item.context },
+      })
+      knowledgePatched += 1
+    }
   }
-  if (knowledgeCreated > 0) {
-    console.log(`[site-seed] Knowledge chunks seeded: ${knowledgeCreated}`)
+  if (knowledgeCreated > 0 || knowledgePatched > 0) {
+    console.log(
+      `[site-seed] Knowledge chunks seeded: ${knowledgeCreated}, patched: ${knowledgePatched}`,
+    )
     invalidateKnowledgeCache()
   }
   seeded = true

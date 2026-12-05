@@ -62,7 +62,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     id: 'orto-higiene',
     category: 'ortodoncia',
     title: 'Higiene con brackets',
-    body: 'Cepillate después de cada comida con cepillo suave, cuidando alrededor de cada bracket. Ayudan el cepillo interdental o el hilo con enhebrador.',
+    body: 'Cepillate después de cada comida con cepillo suave, cuidando alrededor de cada bracket. Usá cepillo interproximal; también ayudan el cepillo interdental o el hilo con enhebrador.',
   },
   {
     id: 'prot-limpieza',
