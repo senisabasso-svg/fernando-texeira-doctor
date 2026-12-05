@@ -90,6 +90,7 @@ export const CLINIC_INFO = {
     'Débito',
     'Cosalco hasta 12 pagos sin recargo',
     'Mercado Pago',
+    'Compra ágil',
     'Tarjetas hasta 12 pagos',
   ],
 } as const

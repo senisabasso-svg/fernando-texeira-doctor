@@ -64,13 +64,15 @@ La evaluación no tiene costo.`,
       'cuotas',
       'cosalco',
       'mercado pago',
+      'compra agil',
+      'compra ágil',
       'tarjeta',
       'extraccion',
       'ortodoncia',
     ],
     context: `Consultas frecuentes: si colocan ortodoncia y cuánto vale; precio de extracción; si la evaluación tiene costo.
 Hechos: sí colocan ortodoncia; la evaluación NO tiene costo; los precios de tratamientos no se dan por chat — se definen en el consultorio y la persona debe venir.
-Medios de pago: efectivo, transferencia, débito, Cosalco hasta 12 pagos sin recargo, Mercado Pago, tarjetas hasta 12 pagos.
+Medios de pago: efectivo, transferencia, débito, Cosalco hasta 12 pagos sin recargo, Mercado Pago, Compra ágil, tarjetas hasta 12 pagos.
 No inventar montos.`,
     channel: 'ambos',
     sortOrder: 30,

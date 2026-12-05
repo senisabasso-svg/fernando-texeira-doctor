@@ -3,7 +3,7 @@ export const CHAT_TOPICS = {
   turnos: ['turno', 'agenda', 'cita', 'reserv'],
   ortodoncia: ['ortodoncia', 'bracket', 'brackets', 'alineador', 'frenos'],
   implantes: ['implante', 'implantes'],
-  pagos: ['pago', 'pagos', 'precio', 'costo', 'cosalco', 'mercado pago', 'tarjeta'],
+  pagos: ['pago', 'pagos', 'precio', 'costo', 'cosalco', 'mercado pago', 'compra agil', 'compra ágil', 'tarjeta'],
   horarios: ['horario', 'abre', 'cierr', 'lunes', 'martes', 'viernes'],
 } as const
 

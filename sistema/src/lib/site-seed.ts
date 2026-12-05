@@ -61,15 +61,22 @@ export async function ensureSiteSeed() {
       knowledgeCreated += 1
       continue
     }
-    // Patch conocido: higiene ortodoncia sin cepillo interproximal (pedido staff).
-    if (
+    // Patches conocidos (pedidos staff) sobre defaults todavía sin el dato nuevo.
+    const needsOrtoInterproximal =
       item.slug === 'ortodoncia' &&
       found.context.includes('brackets') &&
       !found.context.includes('interproximal')
-    ) {
+    const needsCompraAgil =
+      item.slug === 'precios-evaluacion' &&
+      found.context.includes('Medios de pago') &&
+      !/compra\s*ágil/i.test(found.context)
+    if (needsOrtoInterproximal || needsCompraAgil) {
       await prisma.knowledgeChunk.update({
         where: { slug: item.slug },
-        data: { context: item.context },
+        data: {
+          context: item.context,
+          ...(needsCompraAgil ? { keywords: [...item.keywords] } : {}),
+        },
       })
       knowledgePatched += 1
     }

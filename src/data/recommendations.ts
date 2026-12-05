@@ -157,7 +157,7 @@ export const RECOMMENDATIONS: Recommendation[] = [
     id: 'cli-pagos',
     category: 'consultorio',
     title: 'Medios de pago',
-    body: 'Efectivo, transferencia, débito, Cosalco hasta 12 pagos sin recargo, Mercado Pago y tarjetas hasta 12 pagos.',
+    body: 'Efectivo, transferencia, débito, Cosalco hasta 12 pagos sin recargo, Mercado Pago, Compra ágil y tarjetas hasta 12 pagos.',
   },
   {
     id: 'cli-ninos',
