@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useMemo, useState } from 'react'
 import type { AppointmentStatus } from '@prisma/client'
 import {
@@ -245,7 +246,17 @@ export function AppointmentFormDialog({
             }}
           >
             <div className="grid gap-1.5">
-              <span className="text-sm font-medium">Paciente</span>
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span className="text-sm font-medium">Paciente</span>
+                {patient?.id ? (
+                  <Link
+                    href={`/pacientes/${patient.id}/historia`}
+                    className="rounded-md border border-teal-200 bg-teal-50 px-2 py-0.5 text-xs font-semibold text-teal-800 hover:bg-teal-100"
+                  >
+                    Historia clínica
+                  </Link>
+                ) : null}
+              </div>
               <PatientCombobox
                 value={patient}
                 onChange={(p) => {
