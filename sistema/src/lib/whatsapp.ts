@@ -208,11 +208,35 @@ async function handleInbound(input: {
   audio?: { mimeType: string; base64: string }
 }) {
   console.log(`[whatsapp] inbound from=${input.from} text=${input.userText.slice(0, 80)}`)
+
+  const { checkRateLimit } = await import('@/lib/rate-limit')
+  const rl = checkRateLimit(`wa:phone:${input.from}`, { limit: 40, windowMs: 60 * 60 * 1000 })
+  if (!rl.ok) {
+    const body =
+      'Recibimos muchos mensajes seguidos. Esperá un rato y volvé a escribir, o llamá al 4733 4971.'
+    await prisma.chatLog.create({
+      data: {
+        question: input.logQuestion,
+        answer: `[rate-limit] ${body}`,
+        sessionId: input.sessionId,
+      },
+    })
+    if (siteEnv.whatsappToken && input.phoneNumberId) {
+      await sendWhatsAppText({
+        phoneNumberId: input.phoneNumberId,
+        to: input.from,
+        body,
+      })
+    }
+    return
+  }
+
   const history = await loadWhatsAppHistory(input.sessionId)
 
   let reply: string
   let isError = false
   try {
+    const { randomUUID } = await import('crypto')
     reply = await generateClinicReply({
       history,
       userText: input.userText,
@@ -222,6 +246,7 @@ async function handleInbound(input: {
       contactPhone: input.from,
       sessionId: input.sessionId,
       toolMode: 'public',
+      correlationId: randomUUID(),
     })
   } catch (err) {
     isError = true

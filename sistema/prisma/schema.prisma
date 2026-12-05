@@ -363,6 +363,8 @@ model AgentSessionBind {
   offeredSlots Json?
   /// Último slot propuesto pendiente de OK: {date,startTime,endTime}
   proposedSlot Json?
+  /// Turnos creados en ESTA sesión web (list/cancel solo sobre estos; no el padrón completo del teléfono).
+  bookedAppointmentIds Int[] @default([])
   createdAt DateTime @default(now())
   updatedAt DateTime @updatedAt
 

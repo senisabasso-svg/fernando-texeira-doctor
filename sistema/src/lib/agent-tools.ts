@@ -243,6 +243,19 @@ export type ToolContext = {
   /** Id de sesión web (`web:…`) o WhatsApp (`wa:…`) para bind y audit. */
   sessionId?: string | null
   channel?: AgentChannel | null
+  /** Correlación para logs de auth/tools (no exponer al paciente). */
+  correlationId?: string | null
+}
+
+function logToolAuthDenial(
+  ctx: ToolContext,
+  name: string,
+  code: string,
+  detail?: string,
+) {
+  console.warn(
+    `[agent-auth] deny tool=${name} code=${code} corr=${ctx.correlationId || '-'} channel=${ctx.channel || '-'} session=${ctx.sessionId || '-'} ${detail || ''}`.trim(),
+  )
 }
 
 /**
@@ -265,6 +278,9 @@ export function toolHadSideEffect(name: string, result: unknown): boolean {
   return false
 }
 
+const PUBLIC_TOOL_NAMES = new Set(publicTools.map((t) => t.name))
+const ADMIN_TOOL_NAMES = new Set(adminTools.map((t) => t.name))
+
 export async function executeAgentTool(
   name: string,
   args: Record<string, unknown>,
@@ -280,6 +296,16 @@ export async function executeAgentTool(
       return Number.isFinite(n) ? n : undefined
     }
     return undefined
+  }
+
+  // Hard gate: el modo define el allowlist; el modelo no puede cruzar canales.
+  if (mode === 'public' && !PUBLIC_TOOL_NAMES.has(name)) {
+    logToolAuthDenial(ctx, name, 'FORBIDDEN', 'tool not in public allowlist')
+    return { ok: false, code: 'FORBIDDEN', error: 'Herramienta no disponible en este canal.' }
+  }
+  if (mode === 'admin' && !ADMIN_TOOL_NAMES.has(name)) {
+    logToolAuthDenial(ctx, name, 'FORBIDDEN', 'tool not in admin allowlist')
+    return { ok: false, code: 'FORBIDDEN', error: 'Herramienta no disponible en el asistente admin.' }
   }
 
   try {
@@ -337,14 +363,10 @@ export async function executeAgentTool(
             findPhone ||
             ctx.contactPhone
 
-          if (!ctx.contactPhone && ctx.sessionId && phoneForBind) {
-            await bindSessionPhone({
-              sessionId: ctx.sessionId,
-              phone: phoneForBind,
-              channel: ctx.channel || 'web',
-              patientId: result.patient?.id ?? null,
-            })
-          }
+          // Seguridad (auditoría): en web NO bindear ni devolver PII solo por lookup.
+          // Bind session→phone recién tras book_appointment ok (posesión demostrada al agendar).
+          // WhatsApp sí puede usar el teléfono del chat (contactPhone).
+          const isWebChannel = !ctx.contactPhone
 
           if (!result.patient) {
             return {
@@ -361,6 +383,28 @@ export async function executeAgentTool(
             }
           }
 
+          if (isWebChannel) {
+            const { normalizeUyPhone } = await import('@/lib/phone')
+            const alreadyBound = ctx.sessionId ? await getBoundPhone(ctx.sessionId) : null
+            const boundOk =
+              Boolean(alreadyBound) &&
+              normalizeUyPhone(alreadyBound) === normalizeUyPhone(result.patient.phone)
+
+            if (!boundOk) {
+              const digits = (result.patient.phone || '').replace(/\D/g, '')
+              const last4 = digits.slice(-4)
+              return {
+                ok: true,
+                created: false,
+                found: true,
+                masked: true,
+                phoneLast4: last4 || null,
+                instruction:
+                  'Hay una ficha con ese celular, pero en web no se exponen nombre/id ni se vincula la sesión solo por lookup. Continuá el agendado con book_appointment (nombre real + ese teléfono). Para ver o cancelar turnos existentes, el paciente debe usar WhatsApp desde ese mismo número o llamar al 4733 4971.',
+              }
+            }
+          }
+
           try {
             const { linkOrphanMediaToPatient } = await import('@/lib/patient-media')
             await linkOrphanMediaToPatient(result.patient.id, result.patient.phone)
@@ -368,6 +412,7 @@ export async function executeAgentTool(
             console.error('[agent-tools] linkOrphanMediaToPatient failed', err)
           }
 
+          // WA (o web ya bindeada al mismo teléfono tras un book previo): devolver ficha
           return {
             ok: true,
             created: false,
@@ -384,6 +429,17 @@ export async function executeAgentTool(
           const date = str('date') || ''
           const startTime = str('startTime') || ''
           const mode = str('mode') as 'new' | 'reschedule' | 'additional' | undefined
+
+          // Web público: sesión obligatoria (whitelist de slots + bind post-book).
+          if (!ctx.contactPhone && !ctx.sessionId?.trim()) {
+            logToolAuthDenial(ctx, name, 'NEED_SESSION', 'book without session')
+            return {
+              ok: false as const,
+              code: 'NEED_SESSION' as const,
+              error:
+                'Falta sessionId de la conversación web. Recargá el chat y volvé a proponer el horario.',
+            }
+          }
 
           // BUG-11: Si la sesión web ya tiene un phone bindeado, usarlo (no el del modelo)
           let modelPhone: string | undefined = ctx.contactPhone ? undefined : str('phone')
@@ -489,6 +545,22 @@ export async function executeAgentTool(
             }
           }
 
+          // Web: reschedule solo de turnos creados en ESTA sesión (no del padrón del teléfono).
+          if (!ctx.contactPhone && (mode === 'reschedule' || args.replaceExisting === true)) {
+            const { getBookedAppointmentIds } = await import('@/lib/agent-session-bind')
+            const bookedIds = await getBookedAppointmentIds(ctx.sessionId)
+            const targetId = num('appointmentId')
+            if (!bookedIds.length || (targetId != null && !bookedIds.includes(targetId))) {
+              logToolAuthDenial(ctx, name, 'FORBIDDEN', 'web reschedule outside session')
+              return {
+                ok: false as const,
+                code: 'FORBIDDEN' as const,
+                error:
+                  'En web solo se puede cambiar un turno agendado en ESTA conversación. Para turnos previos: WhatsApp desde ese número o Tel. 4733 4971.',
+              }
+            }
+          }
+
           const result = await bookAppointment({
             date,
             startTime,
@@ -509,7 +581,42 @@ export async function executeAgentTool(
             allowAdditional: typeof args.allowAdditional === 'boolean' ? args.allowAdditional : undefined,
             lastUserText: ctx.lastUserText || undefined,
           })
-          // Limpiar proposedSlot tras book exitoso
+
+          // Web: enmascarar HAS_EXISTING — no filtrar PII de turnos ajenos a la sesión.
+          if (
+            !ctx.contactPhone &&
+            result &&
+            typeof result === 'object' &&
+            'ok' in result &&
+            result.ok === false &&
+            'code' in result &&
+            result.code === 'HAS_EXISTING'
+          ) {
+            const { getBookedAppointmentIds } = await import('@/lib/agent-session-bind')
+            const bookedIds = await getBookedAppointmentIds(ctx.sessionId)
+            const existing = Array.isArray((result as { existing?: unknown }).existing)
+              ? (
+                  (result as { existing: Array<{ id: number }> }).existing
+                ).filter((e) => bookedIds.includes(e.id))
+              : []
+            if (existing.length === 0) {
+              return {
+                ok: false as const,
+                code: 'HAS_EXISTING' as const,
+                needsDecision: true,
+                error:
+                  'Ese celular ya tiene agenda en el consultorio. En web no se listan ni gestionan turnos previos de ese número.',
+                existing: [],
+                askPatient:
+                  'Con ese celular ya hay turno(s). Para cambiar o cancelar usá WhatsApp desde ese número o llamá al 4733 4971. Si querés un turno adicional, decí “sumalo”.',
+                nextStep:
+                  'Si confirma sumar → mode=additional. No ofrezcas cancelar/cambiar turnos que no se agendaron en esta sesión.',
+              }
+            }
+            return { ...result, existing }
+          }
+
+          // Limpiar proposedSlot tras book exitoso; recordar solo altas NUEVAS de esta sesión.
           if (
             result &&
             typeof result === 'object' &&
@@ -517,10 +624,19 @@ export async function executeAgentTool(
             result.ok === true &&
             ctx.sessionId
           ) {
-            const { saveProposedSlot } = await import('@/lib/agent-session-bind')
+            const { saveProposedSlot, rememberBookedAppointment } = await import(
+              '@/lib/agent-session-bind'
+            )
             await saveProposedSlot(ctx.sessionId, null)
+            const createdNew =
+              'appointmentId' in result &&
+              typeof result.appointmentId === 'number' &&
+              !('alreadyExists' in result && result.alreadyExists === true)
+            if (createdNew) {
+              await rememberBookedAppointment(ctx.sessionId, result.appointmentId as number)
+            }
           }
-          // BUG-11: Bindear phone solo si no hay bind previo
+          // BUG-11: Bindear phone solo si no hay bind previo (post-book).
           if (
             result &&
             typeof result === 'object' &&
@@ -546,9 +662,26 @@ export async function executeAgentTool(
             contactPhone: ctx.contactPhone,
             sessionId: ctx.sessionId,
           })
-          if (!trusted) return FORBIDDEN_NO_TRUSTED_PHONE
-          // Nunca usar phone del modelo en público.
-          return await listAppointmentsForPhone(trusted)
+          if (!trusted) {
+            logToolAuthDenial(ctx, name, 'FORBIDDEN', 'no trusted phone')
+            return FORBIDDEN_NO_TRUSTED_PHONE
+          }
+          const listed = await listAppointmentsForPhone(trusted)
+          // Web: solo turnos de ESTA sesión (evita cancel blast tras book con teléfono ajeno).
+          if (!ctx.contactPhone) {
+            const { getBookedAppointmentIds } = await import('@/lib/agent-session-bind')
+            const bookedIds = await getBookedAppointmentIds(ctx.sessionId)
+            return {
+              ...listed,
+              appointments: listed.appointments.filter((a) => bookedIds.includes(a.id)),
+              scope: 'session' as const,
+              instruction:
+                bookedIds.length === 0
+                  ? 'Esta sesión web aún no agendó turnos. No listes agenda histórica del teléfono; derivá a WhatsApp/4733 4971.'
+                  : 'Solo mostrá los turnos de esta conversación web.',
+            }
+          }
+          return listed
         }
         case 'cancel_appointment': {
           const id = num('appointmentId')
@@ -557,7 +690,24 @@ export async function executeAgentTool(
             contactPhone: ctx.contactPhone,
             sessionId: ctx.sessionId,
           })
-          if (!trusted) return FORBIDDEN_NO_TRUSTED_PHONE
+          if (!trusted) {
+            logToolAuthDenial(ctx, name, 'FORBIDDEN', 'no trusted phone')
+            return FORBIDDEN_NO_TRUSTED_PHONE
+          }
+          // Web: denegar cancel de turnos que no se agendaron en esta sesión.
+          if (!ctx.contactPhone) {
+            const { getBookedAppointmentIds } = await import('@/lib/agent-session-bind')
+            const bookedIds = await getBookedAppointmentIds(ctx.sessionId)
+            if (!bookedIds.includes(id)) {
+              logToolAuthDenial(ctx, name, 'FORBIDDEN', 'web cancel outside session scope')
+              return {
+                ok: false as const,
+                code: 'FORBIDDEN' as const,
+                error:
+                  'En web solo se puede cancelar un turno agendado en ESTA conversación. Para otros: WhatsApp desde ese número o Tel. 4733 4971.',
+              }
+            }
+          }
           return await cancelAppointmentForPhone(id, trusted, {
             sessionId: ctx.sessionId,
             channel: ctx.channel || (ctx.contactPhone ? 'whatsapp' : 'web'),

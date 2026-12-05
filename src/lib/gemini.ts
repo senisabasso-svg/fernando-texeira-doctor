@@ -16,7 +16,7 @@ export async function sendChatMessage(
   history: ChatMessage[],
   userText: string,
   sessionId?: string,
-): Promise<string> {
+): Promise<{ reply: string; sessionId?: string }> {
   if (!hasApiUrl()) {
     throw new Error(DEV_ERROR)
   }
@@ -33,11 +33,15 @@ export async function sendChatMessage(
     }),
   })
 
-  const data = (await res.json().catch(() => ({}))) as { reply?: string; error?: string }
+  const data = (await res.json().catch(() => ({}))) as {
+    reply?: string
+    error?: string
+    sessionId?: string
+  }
   if (!res.ok || !data.reply) {
     throw new Error(data.error || DEV_ERROR)
   }
-  return data.reply
+  return { reply: data.reply, sessionId: data.sessionId }
 }
 
 export async function checkChatReady(): Promise<boolean> {

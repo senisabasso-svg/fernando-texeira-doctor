@@ -1,8 +1,30 @@
+import { randomUUID } from 'crypto'
 import { Prisma } from '@prisma/client'
 import { prisma } from '@/lib/prisma'
 import { normalizeUyPhone } from '@/lib/phone'
 
 export type AgentChannel = 'web' | 'whatsapp' | 'admin'
+
+/** Sesión web fuerte: `web:` + UUID v4 (impredecible). */
+const WEB_SESSION_RE =
+  /^web:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
+export function isValidWebSessionId(sessionId?: string | null): boolean {
+  return Boolean(sessionId && WEB_SESSION_RE.test(sessionId.trim()))
+}
+
+/** Acepta sesión web UUID; si viene basura o vacío, mint nueva. WA `wa:…` se deja igual. */
+export function normalizeOrMintSessionId(
+  raw?: string | null,
+  channel: AgentChannel | string = 'web',
+): string {
+  const id = raw?.trim() || ''
+  if (channel === 'whatsapp' || id.startsWith('wa:')) {
+    return id || `wa:unknown`
+  }
+  if (isValidWebSessionId(id)) return id
+  return `web:${randomUUID()}`
+}
 
 // ── BUG-11 + bind de sesión ───────────────────────────────────────────────────
 
@@ -78,6 +100,39 @@ export async function getBoundPhone(sessionId?: string | null): Promise<string |
     select: { phone: true },
   })
   return normalizeUyPhone(row?.phone) || null
+}
+
+/** IDs de turnos agendados en esta sesión (alcance web para list/cancel). */
+export async function getBookedAppointmentIds(
+  sessionId?: string | null,
+): Promise<number[]> {
+  const id = sessionId?.trim()
+  if (!id) return []
+  const row = await prisma.agentSessionBind.findUnique({
+    where: { sessionId: id },
+    select: { bookedAppointmentIds: true },
+  })
+  return Array.isArray(row?.bookedAppointmentIds) ? row!.bookedAppointmentIds : []
+}
+
+/** Acumula appointmentId en la sesión tras un book ok (web). */
+export async function rememberBookedAppointment(
+  sessionId: string | null | undefined,
+  appointmentId: number | null | undefined,
+): Promise<void> {
+  const id = sessionId?.trim()
+  if (!id || !appointmentId || !Number.isFinite(appointmentId)) return
+  await ensureSessionRow(id)
+  const row = await prisma.agentSessionBind.findUnique({
+    where: { sessionId: id },
+    select: { bookedAppointmentIds: true },
+  })
+  const prev = Array.isArray(row?.bookedAppointmentIds) ? row!.bookedAppointmentIds : []
+  if (prev.includes(appointmentId)) return
+  await prisma.agentSessionBind.update({
+    where: { sessionId: id },
+    data: { bookedAppointmentIds: [...prev, appointmentId] },
+  })
 }
 
 /** Slot ofrecido/propuesto. durationMinutes se usa para detectar SCHEDULE_CHANGED. */

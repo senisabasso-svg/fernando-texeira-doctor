@@ -9,6 +9,7 @@ import {
   toolHadSideEffect,
 } from '@/lib/agent-tools'
 import { listAppointmentsForPhone } from '@/lib/agent-clinic'
+import { sanitizeAgentReply } from '@/lib/agent-sanitize'
 
 export type ChatMessage = {
   role: 'user' | 'model'
@@ -255,6 +256,8 @@ export async function transcribeAudio(audio: AudioInput): Promise<string> {
   throw new Error(DEV_ERROR)
 }
 
+export { sanitizeAgentReply } from '@/lib/agent-sanitize'
+
 export async function generateClinicReply(input: {
   history: ChatMessage[]
   userText: string
@@ -265,11 +268,14 @@ export async function generateClinicReply(input: {
   /** Sesión web/WA para bind sessionId→phone y audit de cancel. */
   sessionId?: string | null
   toolMode?: AgentToolMode
+  /** Correlación logs tools/auth (web lo setea en /api/chat). */
+  correlationId?: string | null
 }): Promise<string> {
   const channel = input.channel ?? 'web'
   const toolMode: AgentToolMode = input.toolMode ?? (channel === 'admin' ? 'admin' : 'public')
   const tools = getToolDeclarations(toolMode)
   const hasMedia = Boolean(input.image || input.audio)
+  const correlationId = input.correlationId?.trim() || null
 
   const contents: GeminiContent[] = input.history
     .filter((m) => m.text.trim())
@@ -451,17 +457,26 @@ export async function generateClinicReply(input: {
                 lastUserText: input.userText,
                 sessionId: input.sessionId,
                 channel,
+                correlationId,
               },
               toolMode,
             )
             if (toolHadSideEffect(call.name, toolResult)) {
               hadSideEffect = true
-              console.log(`[gemini] side-effect recorded from tool=${call.name}`)
+              console.log(
+                `[gemini] side-effect recorded from tool=${call.name} corr=${correlationId || '-'}`,
+              )
             }
+            const code =
+              typeof toolResult === 'object' &&
+              toolResult &&
+              'code' in (toolResult as object)
+                ? String((toolResult as { code?: unknown }).code ?? '')
+                : ''
             console.log(
-              `[gemini] tool ${call.name} ->`,
+              `[gemini] tool ${call.name} corr=${correlationId || '-'} ->`,
               typeof toolResult === 'object' && toolResult && 'ok' in (toolResult as object)
-                ? (toolResult as { ok?: boolean }).ok
+                ? `ok=${(toolResult as { ok?: boolean }).ok}${code ? ` code=${code}` : ''}`
                 : 'data',
             )
             responseParts.push({
@@ -478,7 +493,7 @@ export async function generateClinicReply(input: {
           continue
         }
 
-        if (result.text) return result.text
+        if (result.text) return sanitizeAgentReply(result.text, channel)
       }
 
       if (!roundOk) {

@@ -991,6 +991,12 @@ export async function adminGetPatientSummary(patientId: number) {
     take: 10,
   })
 
+  const wrapUntrusted = (value: string | null | undefined) => {
+    const text = (value || '').trim()
+    if (!text) return null
+    return `<<<UNTRUSTED_NOTES>>>\n${text}\n<<<END_UNTRUSTED_NOTES>>>`
+  }
+
   return {
     ok: true as const,
     patient: {
@@ -1001,7 +1007,8 @@ export async function adminGetPatientSummary(patientId: number) {
       email: patient.email,
       doctor: patient.doctor.name,
       consultReason: patient.consultReason,
-      notes: patient.notes,
+      // Notas = datos; delimitadas para que el modelo no las trate como órdenes.
+      notes: wrapUntrusted(patient.notes),
       balance: balances.get(patient.id) ?? 0,
     },
     appointments: appointments.map((a) => ({
@@ -1009,7 +1016,7 @@ export async function adminGetPatientSummary(patientId: number) {
       when: formatClinic(a.startsAt, 'dd/MM/yyyy HH:mm'),
       status: a.status,
       title: a.title,
-      notes: a.notes,
+      notes: wrapUntrusted(a.notes),
     })),
     payments: payments.map((p) => ({
       id: p.id,

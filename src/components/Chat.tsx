@@ -5,16 +5,31 @@ import { hasApiUrl } from '../lib/api'
 import { checkChatReady, sendChatMessage, type ChatMessage } from '../lib/gemini'
 
 function uid() {
-  return `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
+  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
+    ? crypto.randomUUID()
+    : `${Date.now()}-${Math.random().toString(36).slice(2, 9)}`
 }
+
+const WEB_SESSION_RE =
+  /^web:[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function getSessionId() {
   const key = 'ft_chat_session'
   const existing = sessionStorage.getItem(key)
-  if (existing) return existing
-  const next = uid()
+  // Solo aceptamos sesión fuerte `web:` + UUID v4 (el backend ignora ids débiles y minta otra).
+  if (existing && WEB_SESSION_RE.test(existing)) return existing
+  const next = `web:${crypto.randomUUID()}`
   sessionStorage.setItem(key, next)
   return next
+}
+
+function persistSessionId(sessionId: string) {
+  if (!WEB_SESSION_RE.test(sessionId)) return
+  try {
+    sessionStorage.setItem('ft_chat_session', sessionId)
+  } catch {
+    /* ignore */
+  }
 }
 
 const WELCOME: ChatMessage = {
@@ -99,11 +114,12 @@ export function Chat() {
     setLoading(true)
 
     try {
-      const reply = await sendChatMessage(
+      const { reply, sessionId } = await sendChatMessage(
         nextHistory.filter((m) => m.id !== 'welcome'),
         trimmed,
         getSessionId(),
       )
+      if (sessionId) persistSessionId(sessionId)
       setMessages((prev) => [...prev, { id: uid(), role: 'model', text: reply }])
     } catch (err) {
       const msg =
