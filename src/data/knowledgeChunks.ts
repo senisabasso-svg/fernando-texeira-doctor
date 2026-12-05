@@ -76,6 +76,8 @@ La evaluación no tiene costo.
       'cuotas',
       'cosalco',
       'mercado pago',
+      'compra agil',
+      'compra ágil',
       'tarjeta',
       'extraccion',
       'ortodoncia',
