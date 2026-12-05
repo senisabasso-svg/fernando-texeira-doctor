@@ -406,11 +406,24 @@ model KnowledgeChunk {
 
 /// Buzón interno de mejoras / pedidos al desarrollo (staff).
 model DevelopmentRequest {
-  id         String   @id @default(cuid())
+  id         String                     @id @default(cuid())
   message    String
   authorId   String?
   authorName String
-  createdAt  DateTime @default(now())
+  createdAt  DateTime                   @default(now())
+  replies    DevelopmentRequestReply[]
 
   @@index([createdAt])
+}
+
+model DevelopmentRequestReply {
+  id         String             @id @default(cuid())
+  requestId  String
+  request    DevelopmentRequest @relation(fields: [requestId], references: [id], onDelete: Cascade)
+  message    String
+  authorId   String?
+  authorName String
+  createdAt  DateTime           @default(now())
+
+  @@index([requestId, createdAt])
 }
