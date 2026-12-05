@@ -59,6 +59,15 @@ async function resolveCategoryIdForReason(reason?: string | null): Promise<numbe
   const candidates: string[] = []
   if (/evaluaci|entrevista|primera\s*vez|1[ªa]\s*vez/.test(r)) {
     candidates.push('Entrevista', 'entrevista', 'Primera vez', '1ª vez')
+  } else if (
+    (/orto|ortodoncia|bracket/.test(r) && /profilaxis|limpieza|sarro/.test(r)) ||
+    /orto\s*\+\s*profilaxis|control\s+orto/.test(r)
+  ) {
+    candidates.push(
+      'Orto + Profilaxis',
+      'Ortodoncia y profilaxis',
+      'Control ortodoncia y profilaxis',
+    )
   } else if (/ortodoncia|bracket/.test(r)) {
     candidates.push('Ortodoncia')
   } else if (/cirug|extracci/.test(r)) {

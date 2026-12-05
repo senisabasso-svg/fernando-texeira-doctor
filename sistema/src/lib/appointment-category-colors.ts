@@ -12,6 +12,16 @@ export const FERTEX_CATEGORY_COLORS: Array<{ name: string; color: string; aliase
   { name: 'Contencion', color: '#00FA9A', aliases: ['Contención'] }, // verde agua
   { name: 'Recordatorio', color: '#DDA0DD' }, // lila claro
   { name: 'CIRUGÍA', color: '#008080', aliases: ['Cirugía', 'Cirugia'] }, // azul/teal Fertex
+  // Solicitud staff: control ortodoncia + profilaxis juntos (color libre, no reusa la leyenda)
+  {
+    name: 'Orto + Profilaxis',
+    color: '#F5C542', // amarillo/dorado
+    aliases: [
+      'Ortodoncia y profilaxis',
+      'Control ortodoncia y profilaxis',
+      'Orto y profilaxis',
+    ],
+  },
   { name: 'Retira Ortodoncia', color: '#7B68EE', aliases: ['Retira ortodoncia'] },
   { name: 'Carie', color: '#B0E0E6' },
   { name: 'Extracción', color: '#454545', aliases: ['Extraccion'] },
@@ -34,6 +44,7 @@ export const AGENDA_COLOR_LEGEND = [
   { label: 'Contención', color: '#00FA9A' },
   { label: 'Recordatorio', color: '#DDA0DD' },
   { label: 'Cirugía', color: '#008080' },
+  { label: 'Orto + Profilaxis', color: '#F5C542' },
 ] as const
 
 export function normalizeCategoryKey(name: string) {
